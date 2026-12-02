@@ -50,7 +50,7 @@
 \pgfplotsset{kticks/.style={xticklabel={%
   \pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
   \pgfmathparse{\tick/1000}%
-  \pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}%
+  \pgfmathprintnumber[fixed,precision=0,1000 sep={}]{\pgfmathresult}%
   \ifdim\pgfmathresult pt>0.5pt k\fi}}}
 
 % legend swatches
