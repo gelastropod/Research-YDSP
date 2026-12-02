@@ -172,7 +172,7 @@ def main():
 
     ax.set_yticks([y for y, _ in yticks])
     ax.set_yticklabels([s for _, s in yticks], fontweight="bold")
-    ax.set_xlabel("Mean time (ns per 4 KiB sector) \u00b7 linear scale",
+    ax.set_xlabel("Mean time (ns per 4 KiB sector)",
                   fontweight="bold")
     title = args.title or f"{args.volume // (1 << 20)} MiB in memory"
     ax.set_title(title, loc="left", fontweight="bold", fontsize=16)

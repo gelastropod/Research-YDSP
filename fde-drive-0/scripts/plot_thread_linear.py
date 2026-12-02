@@ -138,7 +138,10 @@ def main():
     trials = int(df["trials"].iloc[0])
 
     fig, ax = plt.subplots(figsize=(10.3, 0.62 * len(impls) + 1.8))
-    mid_h, side_h = 0.52, 0.26  # 4T tall hatched middle, 2T/8T thin top/bottom
+    # Three contiguous slices per row, equal thickness (like the paired
+    # encrypt/decrypt bars): 2T light top, 4T hatched middle, 8T dark bottom.
+    slice_h = 0.8 / 3
+    y2, y4, y8 = slice_h, 0.0, -slice_h
 
     xex_index = 0
     yticks = []
@@ -151,17 +154,16 @@ def main():
         s = speed[impl]
         ax.axhspan(y - 0.5, y + 0.5,
                    color="#eef5f7" if i % 2 == 0 else "white", zorder=0)
-        if 4 in s:  # tall hatched bar first so the others overlay it
-            ax.barh(y, s[4], height=mid_h, color=lighten(base, 0.35),
-                    edgecolor="white", lw=0, hatch="//", zorder=3)
         if 2 in s:
-            ax.barh(y + (mid_h - side_h) / 2, s[2], height=side_h,
-                    color=lighten(base, 0.6), edgecolor=lighten(base, 0.6),
-                    lw=0, zorder=4)
+            ax.barh(y + y2, s[2], height=slice_h, color=lighten(base, 0.55),
+                    edgecolor=lighten(base, 0.55), lw=0, zorder=3)
+        if 4 in s:
+            ax.barh(y + y4, s[4], height=slice_h, color=base,
+                    edgecolor="white", lw=0, hatch="//", zorder=3)
         if 8 in s:
-            ax.barh(y - (mid_h - side_h) / 2, s[8], height=side_h,
-                    color=base, edgecolor=base, lw=0, zorder=4)
-            ax.text(s[8] + 0.08, y - (mid_h - side_h) / 2,
+            ax.barh(y + y8, s[8], height=slice_h, color=base,
+                    edgecolor=base, lw=0, zorder=3)
+            ax.text(s[8] + 0.08, y + y8,
                     f"{s[8]:.2f}\u00d7", va="center", ha="left",
                     fontweight="bold", fontsize=10)
         yticks.append((y, display_name(impl)))
