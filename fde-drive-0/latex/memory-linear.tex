@@ -7,6 +7,7 @@
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{patterns}
 \usepackage{pgfplotstable}
+\usepackage{xfp}
 
 \def\DataFile{../results/throughput.csv}
 \def\Volume{33554432}   % volume_bytes filter (32 MiB)
@@ -53,12 +54,12 @@
 \begin{document}
 % ---------- pass 1: pull mean/stdev per (impl, operation) ----------
 \pgfplotstableread[col sep=comma]{\DataFile}\data
-\pgfplotstablegetrowsof{\data}\pgfmathtruncatemacro{\Nrows}{\pgfmathresult-1}
-\edef\Xmax{0}\edef\NT{0}\edef\ytl{}
+\pgfplotstablegetrowsof{\data}\edef\Nrows{\fpeval{\pgfplotsretval-1}}
+\edef\Xmax{0}\edef\NT{0}\edef\ytl{}\xdef\NTrials{?}
 \foreach \impl/\lbl/\clr [count=\i from 0] in \SchemeList {%
   \xdef\NT{\i}%
   \foreach \op in {encrypt,decrypt}{%
-    \edef\mean{0}\edef\half{0}%
+    \xdef\mean{0}\xdef\half{0}%
     \foreach \r in {0,...,\Nrows}{%
       \pgfplotstablegetelem{\r}{implementation}\of{\data}%
       \ifnum\pdfstrcmp{\pgfplotsretval}{\impl}=0
@@ -73,10 +74,10 @@
               \pgfplotstablegetelem{\r}{stdev_ns}\of{\data}%
               \edef\sns{\pgfplotsretval}%
               \pgfplotstablegetelem{\r}{trials}\of{\data}%
-              \edef\tr{\pgfplotsretval}%
-              \pgfmathtruncatemacro{\df}{\tr-1}%
-              \pgfmathsetmacro{\mean}{\mns/(\Volume/4096)}%
-              \pgfmathsetmacro{\half}{\tnf{\df}*(\sns/sqrt(\tr))/(\Volume/4096)}%
+              \edef\tr{\pgfplotsretval}\xdef\NTrials{\tr}%
+              \edef\df{\fpeval{\tr-1}}%
+              \xdef\mean{\fpeval{\mns/(\Volume/\Sector)}}%
+              \xdef\half{\fpeval{\tnf{\df}*(\sns/sqrt(\tr))/(\Volume/\Sector)}}%
             \fi
           \fi
         \fi
@@ -84,7 +85,7 @@
     }%
     \expandafter\xdef\csname mean@\op @\i\endcsname{\mean}%
     \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
-    \pgfmathsetmacro{\tmp}{max(\Xmax,\mean+\half)}\xdef\Xmax{\tmp}%
+    \xdef\Xmax{\fpeval{max(\Xmax,\mean+\half)}}%
   }%
   \expandafter\xdef\csname lbl@\i\endcsname{\lbl}%
   \expandafter\xdef\csname clr@\i\endcsname{\clr}%
@@ -92,47 +93,53 @@
 }
 \pgfmathtruncatemacro{\Ntot}{\NT+1}
 \pgfmathtruncatemacro{\Nm}{\NT}
-\pgfmathsetmacro{\Xmax}{\Xmax*1.08}\pgfmathsetmacro{\H}{0.62*\Ntot+2.2}
+\edef\Xmax{\fpeval{\Xmax*1.08}}\edef\H{\fpeval{0.62*\Ntot+2.2}}
 % y tick positions 0..N-1
 \edef\yts{0}
 \ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi
 
+\edef\VolMiB{\fpeval{\Volume/1048576}}
 \begin{tikzpicture}
 \begin{axis}[
   width=15cm, height=\H cm,
   xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\NT+0.5,
-  xlabel={Mean time (ns per 4\,KiB sector)},
+  xlabel={Mean time (ns per 4\,KiB sector) $\cdot$ linear scale},
   xlabel style={font=\bfseries},
   ytick/.expanded=\yts, yticklabels/.expanded=\ytl,
   yticklabel style={font=\bfseries},
   xmajorgrids, grid style={black!15},
-  xticklabel={\ifdim\tick pt<1pt $0$\else
-    \pgfmathparse{\tick/1000}\pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}k\fi},
+  scaled x ticks=false, tick pos=left, clip=false,
+  xticklabel={\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{\tick/1000}%
+    \pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}%
+    \ifdim\pgfmathresult pt>0.5pt k\fi},
   axis line style={black!50},
   legend style={at={(0.98,0.97)},anchor=north east,draw=none,fill=none},
 ]
-% row bands + bars
+% row bands + bars (\edef so loop values are expanded before pgfplots defers drawing)
 \foreach \k in {0,...,\Nm}{%
-  \pgfmathtruncatemacro{\y}{\Nm-\k}%
-  \pgfmathsetmacro{\mE}{\csname mean@encrypt@\k\endcsname}%
-  \pgfmathsetmacro{\hE}{\csname half@encrypt@\k\endcsname}%
-  \pgfmathsetmacro{\mD}{\csname mean@decrypt@\k\endcsname}%
-  \pgfmathsetmacro{\hD}{\csname half@decrypt@\k\endcsname}%
+  \edef\y{\the\numexpr\Nm-\k\relax}%
+  \edef\mE{\csname mean@encrypt@\k\endcsname}%
+  \edef\hE{\csname half@encrypt@\k\endcsname}%
+  \edef\mD{\csname mean@decrypt@\k\endcsname}%
+  \edef\hD{\csname half@decrypt@\k\endcsname}%
+  \edef\lE{\fpeval{\mE-\hE}}\edef\rE{\fpeval{\mE+\hE}}%
+  \edef\lD{\fpeval{\mD-\hD}}\edef\rD{\fpeval{\mD+\hD}}%
   \edef\clr{\csname clr@\k\endcsname}%
-  \pgfmathparse{mod(\k,2)}%
-  \ifnum\pgfmathresult=0
-    \fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);
+  \ifodd\k\relax\else
+    \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
   \fi
-  \fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
-  \draw[black] (axis cs:{\mE-\hE},\y+0.2) -- (axis cs:{\mE+\hE},\y+0.2)
-               (axis cs:{\mE-\hE},\y+0.14) -- (axis cs:{\mE-\hE},\y+0.26)
-               (axis cs:{\mE+\hE},\y+0.14) -- (axis cs:{\mE+\hE},\y+0.26);
-  \fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-  \fill[pattern=north east lines, pattern color=white]
-       (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-  \draw[black] (axis cs:{\mD-\hD},\y-0.2) -- (axis cs:{\mD+\hD},\y-0.2)
-               (axis cs:{\mD-\hD},\y-0.26) -- (axis cs:{\mD-\hD},\y-0.14)
-               (axis cs:{\mD+\hD},\y-0.26) -- (axis cs:{\mD+\hD},\y-0.14);
+  \edef\temp{%
+    \noexpand\fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
+    \noexpand\draw[black] (axis cs:\lE,\y+0.2) -- (axis cs:\rE,\y+0.2)
+      (axis cs:\lE,\y+0.14) -- (axis cs:\lE,\y+0.26)
+      (axis cs:\rE,\y+0.14) -- (axis cs:\rE,\y+0.26);
+    \noexpand\fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+    \noexpand\fill[pattern=north east lines, pattern color=white]
+      (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+    \noexpand\draw[black] (axis cs:\lD,\y-0.2) -- (axis cs:\rD,\y-0.2)
+      (axis cs:\lD,\y-0.26) -- (axis cs:\lD,\y-0.14)
+      (axis cs:\rD,\y-0.26) -- (axis cs:\rD,\y-0.14);}\temp
 }
 \addlegendimage{area legend, fill=black!45}
 \addlegendentry{Encrypt}
@@ -140,13 +147,11 @@
   postaction={pattern=north east lines, pattern color=white}}
 \addlegendentry{Decrypt}
 
-\pgfmathsetmacro{\VolMiB}{\Volume/1048576}
-\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
-  at (rel axis cs:-0.02,1.03)
-  {\pgfmathprintnumber[fixed,precision=0]{\VolMiB} MiB in memory};
-\node[anchor=north west,font=\scriptsize,text=black!60]
-  at (rel axis cs:-0.02,-0.11)
-  {Whiskers: 95\% Student t intervals for the mean across trials.};
 \end{axis}
+\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
+  at (current axis.outer north west) {\VolMiB\ MiB in memory};
+\node[anchor=north west,font=\scriptsize,text=black!60]
+  at (current axis.outer south west)
+  {Whiskers: 95\% Student t intervals for the mean across \NTrials\ trials.};
 \end{tikzpicture}
 \end{document}

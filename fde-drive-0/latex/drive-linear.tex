@@ -7,6 +7,7 @@
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{patterns}
 \usepackage{pgfplotstable}
+\usepackage{xfp}
 
 % ---- palette (same as the python scripts) ----
 \definecolor{cECB}{HTML}{2A5D8F}
@@ -36,31 +37,31 @@
     \edef\fname{../results/drive_\op_\alias.csv}%
     \pgfplotstableread[col sep=comma]{\fname}\data
     \pgfplotstablegetrowsof{\data}%
-    \pgfmathtruncatemacro{\R}{\pgfmathresult-1}%
+    \edef\R{\fpeval{\pgfplotsretval-1}}%
     \edef\n{0}\edef\sx{0.}\edef\sxx{0.}\edef\pe{0.}\edef\pb{0.}%
     \foreach \r in {0,...,\R}{%
       \pgfplotstablegetelem{\r}{elapsed_s}\of{\data}\edef\e{\pgfplotsretval}%
       \pgfplotstablegetelem{\r}{bytes_done}\of{\data}\edef\b{\pgfplotsretval}%
-      \pgfmathsetmacro{\x}{(\e-\pe)*1000000000/((\b-\pb)/4096)}%
-      \pgfmathsetmacro{\sx}{\sx+\x}\xdef\sx{\sx}%
-      \pgfmathsetmacro{\sxx}{\sxx+\x*\x}\xdef\sxx{\sxx}%
+      \edef\x{\fpeval{(\e-\pe)*1000000000/((\b-\pb)/4096)}}%
+      \xdef\sx{\fpeval{\sx+\x}}%
+      \xdef\sxx{\fpeval{\sxx+\x*\x}}%
       \xdef\n{\the\numexpr\n+1\relax}%
       \xdef\pe{\e}\xdef\pb{\b}%
     }%
-    \pgfmathsetmacro{\mean}{\sx/\n}%
-    \pgfmathsetmacro{\var}{(\sxx-\sx*\sx/\n)/(\n-1)}%
-    \pgfmathsetmacro{\half}{1.96*sqrt(max(\var,0))/sqrt(\n)}%
+    \edef\mean{\fpeval{\sx/\n}}%
+    \edef\var{\fpeval{(\sxx-\sx*\sx/\n)/(\n-1)}}%
+    \edef\half{\fpeval{1.96*sqrt(max(\var,0))/sqrt(\n)}}%
     \expandafter\xdef\csname mean@\op @\i\endcsname{\mean}%
     \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
-    \pgfmathsetmacro{\tmp}{max(\Xmax,\mean+\half)}\xdef\Xmax{\tmp}%
+    \xdef\Xmax{\fpeval{max(\Xmax,\mean+\half)}}%
   }%
   \expandafter\xdef\csname lbl@\i\endcsname{\lbl}%
   \expandafter\xdef\csname clr@\i\endcsname{\clr}%
   \ifnum\i=0 \xdef\ytl{\lbl}\else\xdef\ytl{\lbl,\ytl}\fi
 }
 \pgfmathtruncatemacro{\Nm}{\NT}
-\pgfmathsetmacro{\Xmax}{\Xmax*1.08}
-\pgfmathsetmacro{\H}{0.62*(\NT+1)+2.2}
+\edef\Xmax{\fpeval{\Xmax*1.08}}
+\edef\H{\fpeval{0.62*(\NT+1)+2.2}}
 \edef\yts{0}
 \ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi
 
@@ -68,37 +69,42 @@
 \begin{axis}[
   width=15cm, height=\H cm,
   xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\NT+0.5,
-  xlabel={Mean time (ns per 4\,KiB sector)},
+  xlabel={Mean time (ns per 4\,KiB sector) $\cdot$ linear scale},
   xlabel style={font=\bfseries},
   ytick/.expanded=\yts, yticklabels/.expanded=\ytl,
   yticklabel style={font=\bfseries},
   xmajorgrids, grid style={black!15},
-  xticklabel={\ifdim\tick pt<1pt $0$\else
-    \pgfmathparse{\tick/1000}\pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}k\fi},
+  scaled x ticks=false, tick pos=left, clip=false,
+  xticklabel={\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{\tick/1000}%
+    \pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}%
+    \ifdim\pgfmathresult pt>0.5pt k\fi},
   axis line style={black!50},
   legend style={at={(0.98,0.97)},anchor=north east,draw=none,fill=none},
 ]
 \foreach \k in {0,...,\Nm}{%
-  \pgfmathtruncatemacro{\y}{\Nm-\k}%
-  \pgfmathsetmacro{\mE}{\csname mean@encrypt@\k\endcsname}%
-  \pgfmathsetmacro{\hE}{\csname half@encrypt@\k\endcsname}%
-  \pgfmathsetmacro{\mD}{\csname mean@decrypt@\k\endcsname}%
-  \pgfmathsetmacro{\hD}{\csname half@decrypt@\k\endcsname}%
+  \edef\y{\the\numexpr\Nm-\k\relax}%
+  \edef\mE{\csname mean@encrypt@\k\endcsname}%
+  \edef\hE{\csname half@encrypt@\k\endcsname}%
+  \edef\mD{\csname mean@decrypt@\k\endcsname}%
+  \edef\hD{\csname half@decrypt@\k\endcsname}%
+  \edef\lE{\fpeval{\mE-\hE}}\edef\rE{\fpeval{\mE+\hE}}%
+  \edef\lD{\fpeval{\mD-\hD}}\edef\rD{\fpeval{\mD+\hD}}%
   \edef\clr{\csname clr@\k\endcsname}%
-  \pgfmathparse{mod(\k,2)}%
-  \ifnum\pgfmathresult=0
-    \fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);
+  \ifodd\k\relax\else
+    \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
   \fi
-  \fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
-  \draw[black] (axis cs:{\mE-\hE},\y+0.2) -- (axis cs:{\mE+\hE},\y+0.2)
-               (axis cs:{\mE-\hE},\y+0.14) -- (axis cs:{\mE-\hE},\y+0.26)
-               (axis cs:{\mE+\hE},\y+0.14) -- (axis cs:{\mE+\hE},\y+0.26);
-  \fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-  \fill[pattern=north east lines, pattern color=white]
-       (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-  \draw[black] (axis cs:{\mD-\hD},\y-0.2) -- (axis cs:{\mD+\hD},\y-0.2)
-               (axis cs:{\mD-\hD},\y-0.26) -- (axis cs:{\mD-\hD},\y-0.14)
-               (axis cs:{\mD+\hD},\y-0.26) -- (axis cs:{\mD+\hD},\y-0.14);
+  \edef\temp{%
+    \noexpand\fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
+    \noexpand\draw[black] (axis cs:\lE,\y+0.2) -- (axis cs:\rE,\y+0.2)
+      (axis cs:\lE,\y+0.14) -- (axis cs:\lE,\y+0.26)
+      (axis cs:\rE,\y+0.14) -- (axis cs:\rE,\y+0.26);
+    \noexpand\fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+    \noexpand\fill[pattern=north east lines, pattern color=white]
+      (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+    \noexpand\draw[black] (axis cs:\lD,\y-0.2) -- (axis cs:\rD,\y-0.2)
+      (axis cs:\lD,\y-0.26) -- (axis cs:\lD,\y-0.14)
+      (axis cs:\rD,\y-0.26) -- (axis cs:\rD,\y-0.14);}\temp
 }
 \addlegendimage{area legend, fill=black!45}
 \addlegendentry{Encrypt}
@@ -106,11 +112,11 @@
   postaction={pattern=north east lines, pattern color=white}}
 \addlegendentry{Decrypt}
 
-\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
-  at (rel axis cs:-0.02,1.03) {1 GiB on drive};
-\node[anchor=north west,font=\scriptsize,text=black!60]
-  at (rel axis cs:-0.02,-0.11)
-  {Whiskers: approximate 95\% t intervals within each pass.};
 \end{axis}
+\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
+  at (current axis.outer north west) {1 GiB on drive};
+\node[anchor=north west,font=\scriptsize,text=black!60]
+  at (current axis.outer south west)
+  {Whiskers: approximate 95\% t intervals within each pass.};
 \end{tikzpicture}
 \end{document}
