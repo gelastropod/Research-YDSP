@@ -14,6 +14,7 @@
 % ---- palette (same as the python scripts) ----
 \definecolor{cECB}{HTML}{2A5D8F}
 \definecolor{cXTS}{HTML}{CC6600}
+\definecolor{cXTO}{HTML}{E08A3C}
 \definecolor{gA}{HTML}{3F7D76}
 \definecolor{gB}{HTML}{5A938A}
 \definecolor{gC}{HTML}{356E6B}
@@ -29,20 +30,28 @@
 \definecolor{rowband}{HTML}{EEF5F7}
 
 % impl / display label / colour -- listed top to bottom
+% (ordered by single-thread mean_ns, fastest first; any impl without a
+%  matching row in the CSV just shows a zero-length bar -- trim the list
+%  if the scaling run did not cover every scheme)
 \def\SchemeList{%
+  AES-XTS-OpenSSL-full-sector/AES-XTS-OpenSSL/cXTO,%
   AES-ECB/AES-ECB/cECB,%
   AES-XTS-manual-sequential/AES-XTS/cXTS,%
-  Ratchet-XEX-BLAKE3/XEX-BLAKE3/gA,%
-  Ratchet-XEX-BLAKE2S/XEX-BLAKE2s/gB,%
-  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-SHA2-256/gC,%
+  Ratchet-XEX-SIPHASH/XEX-SipHash128/gA,%
+  Ratchet-XEX-BLAKE3/XEX-BLAKE3/gB,%
+  Ratchet-XEX-BLAKE2S/XEX-BLAKE2s/gC,%
   Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-SHA2-224/gD,%
-  Ratchet-XEX-BLAKE2B/XEX-BLAKE2b/gE,%
-  Ratchet-XEX-CMAC/XEX-CMAC/gF,%
-  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-BLAKE2s-256/gG,%
-  Ratchet-XEX-KMAC/XEX-KMAC/gH,%
-  Ratchet-XEX-HMAC-SM3/XEX-HMAC-SM3/gI,%
-  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-SHA3-256/gJ,%
-  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-SHA3-224/gK}
+  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-SHA2-256/gE,%
+  Ratchet-XEX-BLAKE2B/XEX-BLAKE2b/gF,%
+  Ratchet-XEX-SHA3/XEX-SHA3-256/gG,%
+  Ratchet-XEX-CMAC/XEX-CMAC/gH,%
+  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-BLAKE2s-256/gI,%
+  Ratchet-XEX-KMAC/XEX-KMAC/gJ,%
+  Ratchet-XEX-HMAC-RIPEMD160/XEX-HMAC-RIPEMD160/gK,%
+  Ratchet-XEX-HMAC-SM3/XEX-HMAC-SM3/gL,%
+  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-SHA3-256/gA,%
+  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-SHA3-224/gB,%
+  Ratchet-XEX-GHASH/XEX-GHASH/gC}
 
 \begin{document}
 % ---------- pass 1: speedup per (impl, threads) ----------
