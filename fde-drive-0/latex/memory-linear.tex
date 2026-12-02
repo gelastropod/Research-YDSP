@@ -1,61 +1,34 @@
-% Mean in-memory time per 4 KiB sector (throughput.csv), linear axis.
-% Encrypt = solid top half, decrypt = hatched bottom half (one contiguous bar).
+% Mean in-memory time per 4 KiB sector (results/throughput.csv), linear axis.
+% Encrypt = solid upper half, decrypt = hatched lower half of each row.
 % Whiskers: 95% Student t intervals across trials.
 % Compile from this directory:  pdflatex memory-linear.tex
-\documentclass[tikz,border=3pt]{standalone}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
-\usetikzlibrary{patterns}
-\usepackage{pgfplotstable}
-\usepackage{xfp}
+\documentclass[tikz,border=10pt]{standalone}
+\input{fdeplot-style}
 
 \def\DataFile{../results/throughput.csv}
 \def\Volume{33554432}   % volume_bytes filter (32 MiB)
 \def\Sector{4096}       % sector_bytes filter
 
-% ---- palette (same as the python scripts) ----
-\definecolor{cECB}{HTML}{2A5D8F}
-\definecolor{cXTS}{HTML}{CC6600}
-\definecolor{gA}{HTML}{3F7D76}
-\definecolor{gB}{HTML}{5A938A}
-\definecolor{gC}{HTML}{356E6B}
-\definecolor{gD}{HTML}{4F8A84}
-\definecolor{gE}{HTML}{2F6B63}
-\definecolor{gF}{HTML}{5F9A90}
-\definecolor{gG}{HTML}{6FA79C}
-\definecolor{gH}{HTML}{39766D}
-\definecolor{gI}{HTML}{4A8880}
-\definecolor{gJ}{HTML}{2E6A62}
-\definecolor{gK}{HTML}{679E92}
-\definecolor{gL}{HTML}{437F75}
-\definecolor{rowband}{HTML}{EEF5F7}
-
-% t_{0.975, df}: pass df = trials - 1
-\newcommand{\tnf}[1]{\ifnum#1=1 12.706\else\ifnum#1=2 4.303\else
-  \ifnum#1=3 3.182\else\ifnum#1=4 2.776\else\ifnum#1=5 2.571\else
-  \ifnum#1=6 2.447\else 1.96\fi\fi\fi\fi\fi\fi}
-
-% impl / display label / colour -- listed top to bottom
+% implementation / display label / colour -- listed top to bottom
 \def\SchemeList{%
-  AES-ECB/AES-ECB/cECB,%
-  AES-XTS-manual-sequential/AES-XTS/cXTS,%
-  Ratchet-XEX-BLAKE3/XEX-BLAKE3/gA,%
-  Ratchet-XEX-BLAKE2S/XEX-BLAKE2s/gB,%
-  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-SHA2-256/gC,%
-  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-SHA2-224/gD,%
-  Ratchet-XEX-BLAKE2B/XEX-BLAKE2b/gE,%
-  Ratchet-XEX-CMAC/XEX-CMAC/gF,%
-  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-BLAKE2s-256/gG,%
-  Ratchet-XEX-KMAC/XEX-KMAC/gH,%
-  Ratchet-XEX-HMAC-SM3/XEX-HMAC-SM3/gI,%
-  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-SHA3-256/gJ,%
-  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-SHA3-224/gK}
+  AES-ECB/AES-\textbf{ECB}/cECB,%
+  AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark,%
+  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gLight,%
+  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
+  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
+  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gDark,%
+  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gLight,%
+  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
+  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gLight,%
+  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gDark,%
+  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gLight,%
+  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gDark}
 
 \begin{document}
-% ---------- pass 1: pull mean/stdev per (impl, operation) ----------
 \pgfplotstableread[col sep=comma]{\DataFile}\data
 \pgfplotstablegetrowsof{\data}\edef\Nrows{\fpeval{\pgfplotsretval-1}}
-\edef\Xmax{0}\edef\NT{0}\edef\ytl{}\xdef\NTrials{?}
+\xdef\Xmax{0}\xdef\NT{0}\xdef\ytl{}\xdef\NTrials{?}
 \foreach \impl/\lbl/\clr [count=\i from 0] in \SchemeList {%
   \xdef\NT{\i}%
   \foreach \op in {encrypt,decrypt}{%
@@ -69,12 +42,10 @@
           \ifnum\pdfstrcmp{\pgfplotsretval}{\Volume}=0
             \pgfplotstablegetelem{\r}{sector_bytes}\of{\data}%
             \ifnum\pdfstrcmp{\pgfplotsretval}{\Sector}=0
-              \pgfplotstablegetelem{\r}{mean_ns}\of{\data}%
-              \edef\mns{\pgfplotsretval}%
-              \pgfplotstablegetelem{\r}{stdev_ns}\of{\data}%
-              \edef\sns{\pgfplotsretval}%
-              \pgfplotstablegetelem{\r}{trials}\of{\data}%
-              \edef\tr{\pgfplotsretval}\xdef\NTrials{\tr}%
+              \pgfplotstablegetelem{\r}{mean_ns}\of{\data}\edef\mns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{stdev_ns}\of{\data}\edef\sns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{trials}\of{\data}\edef\tr{\pgfplotsretval}%
+              \xdef\NTrials{\tr}%
               \edef\df{\fpeval{\tr-1}}%
               \xdef\mean{\fpeval{\mns/(\Volume/\Sector)}}%
               \xdef\half{\fpeval{\tnf{\df}*(\sns/sqrt(\tr))/(\Volume/\Sector)}}%
@@ -87,71 +58,24 @@
     \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
     \xdef\Xmax{\fpeval{max(\Xmax,\mean+\half)}}%
   }%
-  \expandafter\xdef\csname lbl@\i\endcsname{\lbl}%
   \expandafter\xdef\csname clr@\i\endcsname{\clr}%
-  \ifnum\i=0 \xdef\ytl{\lbl}\else\xdef\ytl{\lbl,\ytl}\fi % reversed for y=0 bottom
+  \fdeStoreLabel{\i}\lbl%
 }
-\pgfmathtruncatemacro{\Ntot}{\NT+1}
-\pgfmathtruncatemacro{\Nm}{\NT}
-\edef\Xmax{\fpeval{\Xmax*1.08}}\edef\H{\fpeval{0.62*\Ntot+2.2}}
-% y tick positions 0..N-1
-\edef\yts{0}
-\ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi
-
+\edef\Nm{\NT}
+\edef\Xmax{\fpeval{\Xmax*1.03}}
+\edef\H{\fpeval{\RowH*(\Nm+1)}}
 \edef\VolMiB{\fpeval{\Volume/1048576}}
-\begin{tikzpicture}
-\begin{axis}[
-  width=15cm, height=\H cm,
-  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\NT+0.5,
-  xlabel={Mean time (ns per 4\,KiB sector) $\cdot$ linear scale},
-  xlabel style={font=\bfseries},
-  ytick/.expanded=\yts, yticklabels/.expanded=\ytl,
-  yticklabel style={font=\bfseries},
-  xmajorgrids, grid style={black!15},
-  scaled x ticks=false, tick pos=left, clip=false,
-  xticklabel={\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
-    \pgfmathparse{\tick/1000}%
-    \pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}%
-    \ifdim\pgfmathresult pt>0.5pt k\fi},
-  axis line style={black!50},
-  legend style={at={(0.98,0.97)},anchor=north east,draw=none,fill=none},
-]
-% row bands + bars (\edef so loop values are expanded before pgfplots defers drawing)
-\foreach \k in {0,...,\Nm}{%
-  \edef\y{\the\numexpr\Nm-\k\relax}%
-  \edef\mE{\csname mean@encrypt@\k\endcsname}%
-  \edef\hE{\csname half@encrypt@\k\endcsname}%
-  \edef\mD{\csname mean@decrypt@\k\endcsname}%
-  \edef\hD{\csname half@decrypt@\k\endcsname}%
-  \edef\lE{\fpeval{\mE-\hE}}\edef\rE{\fpeval{\mE+\hE}}%
-  \edef\lD{\fpeval{\mD-\hD}}\edef\rD{\fpeval{\mD+\hD}}%
-  \edef\clr{\csname clr@\k\endcsname}%
-  \ifodd\k\relax\else
-    \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
-  \fi
-  \edef\temp{%
-    \noexpand\fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
-    \noexpand\draw[black] (axis cs:\lE,\y+0.2) -- (axis cs:\rE,\y+0.2)
-      (axis cs:\lE,\y+0.14) -- (axis cs:\lE,\y+0.26)
-      (axis cs:\rE,\y+0.14) -- (axis cs:\rE,\y+0.26);
-    \noexpand\fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-    \noexpand\fill[pattern=north east lines, pattern color=white]
-      (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
-    \noexpand\draw[black] (axis cs:\lD,\y-0.2) -- (axis cs:\rD,\y-0.2)
-      (axis cs:\lD,\y-0.26) -- (axis cs:\lD,\y-0.14)
-      (axis cs:\rD,\y-0.26) -- (axis cs:\rD,\y-0.14);}\temp
-}
-\addlegendimage{area legend, fill=black!45}
-\addlegendentry{Encrypt}
-\addlegendimage{area legend, fill=black!45,
-  postaction={pattern=north east lines, pattern color=white}}
-\addlegendentry{Decrypt}
+\fdeYTicks
 
+\begin{tikzpicture}
+\begin{axis}[fdebars, kticks, height=\H cm,
+  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\Nm+0.5,
+  ytick/.expanded=\yts, yticklabels/.expand once=\ytl,
+  xlabel={Mean time (ns per 4\,KiB sector) $\cdot$ linear scale}]
+\fdePairedRows
 \end{axis}
-\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
-  at (current axis.outer north west) {\VolMiB\ MiB in memory};
-\node[anchor=north west,font=\scriptsize,text=black!60]
-  at (current axis.outer south west)
-  {Whiskers: 95\% Student t intervals for the mean across \NTrials\ trials.};
+\fdeFrame{\VolMiB\ MiB in memory}
+  {\swatch{legc}\ Encrypt\hspace{2em}\swatchHatch{legc}\ Decrypt}
+  {Whiskers: 95\% Student t intervals for the mean across \NTrials\ trials.}
 \end{tikzpicture}
 \end{document}

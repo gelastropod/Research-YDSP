@@ -1,55 +1,33 @@
-% Thread scaling: encryption speedup vs one thread (parallel_scaling.csv).
-% Three contiguous slices per row: 2T light top, 4T hatched middle, 8T dark bottom.
+% Thread scaling: encryption speedup vs one thread (results/parallel_scaling.csv).
+% Three slices per row: 2 threads light (top), 4 hatched (middle), 8 solid (bottom).
 % Compile from this directory:  pdflatex thread-linear.tex
-\documentclass[tikz,border=3pt]{standalone}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
-\usetikzlibrary{patterns}
-\usepackage{pgfplotstable}
-\usepackage{xfp}
+\documentclass[tikz,border=10pt]{standalone}
+\input{fdeplot-style}
 
 \def\DataFile{../results/parallel_scaling.csv}
 \def\Volume{67108864}   % volume_bytes filter (64 MiB)
 \def\Sector{4096}       % sector_bytes filter
 
-% ---- palette (same as the python scripts) ----
-\definecolor{cECB}{HTML}{2A5D8F}
-\definecolor{cXTS}{HTML}{CC6600}
-\definecolor{gA}{HTML}{3F7D76}
-\definecolor{gB}{HTML}{5A938A}
-\definecolor{gC}{HTML}{356E6B}
-\definecolor{gD}{HTML}{4F8A84}
-\definecolor{gE}{HTML}{2F6B63}
-\definecolor{gF}{HTML}{5F9A90}
-\definecolor{gG}{HTML}{6FA79C}
-\definecolor{gH}{HTML}{39766D}
-\definecolor{gI}{HTML}{4A8880}
-\definecolor{gJ}{HTML}{2E6A62}
-\definecolor{gK}{HTML}{679E92}
-\definecolor{gL}{HTML}{437F75}
-\definecolor{rowband}{HTML}{EEF5F7}
-
-% impl / display label / colour -- listed top to bottom
+% implementation / display label / colour -- listed top to bottom
 \def\SchemeList{%
   AES-ECB/AES-\textbf{ECB}/cECB,%
   AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
-  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gA,%
-  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gB,%
-  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gC,%
-  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gD,%
-  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gE,%
-  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gF,%
-  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gG,%
-  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gH,%
-  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gI,%
-  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gJ,%
-  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gK}
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark,%
+  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gLight,%
+  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
+  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
+  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gDark,%
+  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gLight,%
+  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
+  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gLight,%
+  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gDark,%
+  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gLight,%
+  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gDark}
 
 \begin{document}
-% ---------- pass 1: speedup per (impl, threads) ----------
 \pgfplotstableread[col sep=comma]{\DataFile}\data
 \pgfplotstablegetrowsof{\data}\edef\Nrows{\fpeval{\pgfplotsretval-1}}
-\edef\Xmax{0}\edef\NT{0}\edef\ytl{}\edef\NTrials{3}
+\xdef\Xmax{0}\xdef\NT{0}\xdef\ytl{}\xdef\NTrials{?}
 \foreach \impl/\lbl/\clr [count=\i from 0] in \SchemeList {%
   \xdef\NT{\i}%
   \foreach \th in {2,4,8}{%
@@ -63,10 +41,8 @@
           \ifnum\pdfstrcmp{\pgfplotsretval}{\Volume}=0
             \pgfplotstablegetelem{\r}{sector_bytes}\of{\data}%
             \ifnum\pdfstrcmp{\pgfplotsretval}{\Sector}=0
-              \pgfplotstablegetelem{\r}{speedup}\of{\data}%
-              \xdef\spd{\pgfplotsretval}%
-              \pgfplotstablegetelem{\r}{trials}\of{\data}%
-              \xdef\NTrials{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{speedup}\of{\data}\xdef\spd{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{trials}\of{\data}\xdef\NTrials{\pgfplotsretval}%
             \fi
           \fi
         \fi
@@ -75,32 +51,20 @@
     \expandafter\xdef\csname spd@\th @\i\endcsname{\spd}%
     \xdef\Xmax{\fpeval{max(\Xmax,\spd)}}%
   }%
-  \expandafter\xdef\csname lbl@\i\endcsname{\unexpanded\expandafter{\lbl}}%
   \expandafter\xdef\csname clr@\i\endcsname{\clr}%
-  \ifnum\i=0 \xdef\ytl{\unexpanded\expandafter{\lbl}}\else\xdef\ytl{\unexpanded\expandafter{\lbl},\unexpanded\expandafter{\ytl}}\fi
+  \fdeStoreLabel{\i}\lbl%
 }
-\pgfmathtruncatemacro{\Nm}{\NT}
-\edef\Xmax{\fpeval{\Xmax*1.12}}
-\edef\H{\fpeval{0.68*(\NT+1)+2.4}}
-\edef\yts{0}
-\ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi
+\edef\Nm{\NT}
+\edef\Xmax{\fpeval{ceil(\Xmax*1.08)+0.15}}
+\edef\H{\fpeval{\RowH*(\Nm+1)}}
+\fdeYTicks
 
 \begin{tikzpicture}
-\begin{axis}[
-  width=15cm, height=\H cm,
-  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\NT+0.5,
-  xlabel={Encryption speedup relative to one thread},
+\begin{axis}[fdebars, height=\H cm,
+  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\Nm+0.5, xtick distance=1,
   ytick/.expanded=\yts, yticklabels/.expand once=\ytl,
-  xmajorgrids, grid style={black!15},
   xticklabel={\pgfmathprintnumber{\tick}$\times$},
-  axis line style={draw=none}, tick style={draw=none},
-  clip=false,
-  legend style={at={(1,1)},anchor=south east,yshift=8pt,draw=none,fill=none,
-    legend columns=4,font=\small,/tikz/every even column/.append
-    style={column sep=0.5em}},
-]
-% slices: 2T light top, 4T hatched middle, 8T dark bottom (each h = 0.8/3).
-% \edef so loop values are expanded before pgfplots defers drawing.
+  xlabel={Encryption speedup relative to one thread}]
 \foreach \k in {0,...,\Nm}{%
   \edef\y{\the\numexpr\Nm-\k\relax}%
   \edef\sTwo{\csname spd@2@\k\endcsname}%
@@ -113,35 +77,20 @@
     \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
   \fi
   \edef\temp{%
-    \noexpand\fill[\clr!45!white] (axis cs:0,\y+0.1333) rectangle (axis cs:\sTwo,\y+0.4);
-    \noexpand\fill[\clr] (axis cs:0,\y-0.1333) rectangle (axis cs:\sFour,\y+0.1333);
-    \noexpand\fill[pattern=north east lines, pattern color=white]
-      (axis cs:0,\y-0.1333) rectangle (axis cs:\sFour,\y+0.1333);
-    \noexpand\fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\sEight,\y-0.1333);
-    \noexpand\node[anchor=west,font=\noexpand\small]
-      at (axis cs:\xLbl,\y-0.2667)
+    \noexpand\fill[\clr!50!white] (axis cs:0,\y+0.1167) rectangle (axis cs:\sTwo,\y+0.35);
+    \noexpand\fill[\clr] (axis cs:0,\y-0.1167) rectangle (axis cs:\sFour,\y+0.1167);
+    \noexpand\fill[hatch] (axis cs:0,\y-0.1167) rectangle (axis cs:\sFour,\y+0.1167);
+    \noexpand\fill[\clr] (axis cs:0,\y-0.35) rectangle (axis cs:\sEight,\y-0.1167);
+    \noexpand\node[anchor=west, text=textc, font=\noexpand\small]
+      at (axis cs:\xLbl,\y-0.2333)
       {\noexpand\pgfmathprintnumber[fixed,precision=2,fixed zerofill]{\vLbl}$\noexpand\times$};}\temp
 }
-\draw[black!70,dashed] (axis cs:1,-0.5) -- (axis cs:1,\NT+0.5);
-
-\addlegendimage{line legend, dashed, black!70}
-\addlegendentry{1 thread}
-\addlegendimage{area legend, fill=black!25}
-\addlegendentry{2 threads}
-\addlegendimage{area legend, fill=black!45,
-  postaction={pattern=north east lines, pattern color=white}}
-\addlegendentry{4 threads}
-\addlegendimage{area legend, fill=black!70}
-\addlegendentry{8 threads}
-
+\draw[refline, dashed, line width=0.8pt] (axis cs:1,-0.5) -- (axis cs:1,\Nm+0.5);
 \end{axis}
-\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
-  at (current axis.outer north west) {Thread scaling in memory};
-\node[anchor=north west,font=\scriptsize,text=black!60]
-  at (current axis.outer south west)
-  {\fpeval{\Volume/1048576}\,MiB per trial
-   $\cdot$ \fpeval{\Sector/1024}\,KiB sectors
-   $\cdot$ ratios of \NTrials-trial means.
-   The CSV does not report trial variability.};
+\fdeFrame{Thread scaling in memory}
+  {\swatchDash\ 1 thread\hspace{2em}\swatch{legc!50!white}\ 2 threads\hspace{2em}%
+   \swatchHatch{legc}\ 4 threads\hspace{2em}\swatch{legc}\ 8 threads}
+  {\fpeval{\Volume/1048576}\,MiB per trial $\cdot$ \fpeval{\Sector/1024}\,KiB sectors
+   $\cdot$ ratios of \NTrials-trial means. The CSV does not report trial variability.}
 \end{tikzpicture}
 \end{document}
