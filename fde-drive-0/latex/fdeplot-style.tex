@@ -35,8 +35,8 @@
   axis line style={draw=none}, tick style={draw=none},
   xmajorgrids, grid style={gridc, line width=0.6pt},
   scaled x ticks=false, clip=false,
-  ticklabel style={text=textc, font=\small},
-  xlabel style={text=textc, font=\small},
+  ticklabel style={text=textc, font=\footnotesize},
+  xlabel style={text=textc, font=\footnotesize},
   max space between ticks=70,
 }}
 
@@ -102,9 +102,10 @@
 % Use after \end{axis}.  #1 title, #2 legend content, #3 footnote.
 \newcommand{\fdeFrame}[3]{%
   \node[anchor=south west, inner sep=0, text=black,
-        font=\bfseries\fontsize{20}{24}\selectfont]
+        font=\bfseries\fontsize{16}{19}\selectfont]
     (fdetitle) at ([yshift=16pt]current axis.outer north west) {#1};
-  \node[anchor=east, inner sep=0, text=textc, font=\small]
+  \node[anchor=east, inner sep=0, text=textc, font=\footnotesize]
     at (fdetitle.east -| current axis.east) {#2};
-  \node[anchor=north west, inner sep=0, text=subtextc, font=\small]
-    at ([yshift=-10pt]current axis.outer south west) {#3};}
+  \if\relax\detokenize{#3}\relax\else
+  \node[anchor=north west, inner sep=0, text=subtextc, font=\footnotesize]
+    at ([yshift=-10pt]current axis.outer south west) {#3};\fi}

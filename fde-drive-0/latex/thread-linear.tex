@@ -12,17 +12,7 @@
 \def\SchemeList{%
   AES-ECB/AES-\textbf{ECB}/cECB,%
   AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
-  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark,%
-  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gLight,%
-  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
-  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
-  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gDark,%
-  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gLight,%
-  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
-  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gLight,%
-  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gDark,%
-  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gLight,%
-  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gDark}
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark}
 
 \begin{document}
 \pgfplotstableread[col sep=comma]{\DataFile}\data
@@ -81,7 +71,7 @@
     \noexpand\fill[\clr] (axis cs:0,\y-0.1167) rectangle (axis cs:\sFour,\y+0.1167);
     \noexpand\fill[hatch] (axis cs:0,\y-0.1167) rectangle (axis cs:\sFour,\y+0.1167);
     \noexpand\fill[\clr] (axis cs:0,\y-0.35) rectangle (axis cs:\sEight,\y-0.1167);
-    \noexpand\node[anchor=west, text=textc, font=\noexpand\small]
+    \noexpand\node[anchor=west, text=textc, font=\noexpand\footnotesize]
       at (axis cs:\xLbl,\y-0.2333)
       {\noexpand\pgfmathprintnumber[fixed,precision=2,fixed zerofill]{\vLbl}$\noexpand\times$};}\temp
 }

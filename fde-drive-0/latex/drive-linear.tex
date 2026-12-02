@@ -11,17 +11,7 @@
 \def\SchemeList{%
   ecb/AES-\textbf{ECB}/cECB,%
   xts/AES-\textbf{XTS} (manual)/cXTS,%
-  xex-blake3/XEX-\textbf{BLAKE3}/gDark,%
-  xex-blake2s/XEX-\textbf{BLAKE2s}/gLight,%
-  xex-hmac-sha256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
-  xex-hmac-sha2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
-  xex-blake2b/XEX-\textbf{BLAKE2b}/gDark,%
-  xex-cmac/XEX-\textbf{CMAC}/gLight,%
-  xex-hmac-blake2s-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
-  xex-kmac/XEX-\textbf{KMAC}/gLight,%
-  xex-hmac-sm3/XEX-HMAC-\textbf{SM3}/gDark,%
-  xex-hmac-sha3-256/XEX-HMAC-\textbf{SHA3}-256/gLight,%
-  xex-hmac-sha3-224/XEX-HMAC-\textbf{SHA3}-224/gDark}
+  xex-blake3/XEX-\textbf{BLAKE3}/gDark}
 
 \begin{document}
 % per-file mean and CI of ns per 4 KiB sector over the CSV samples
@@ -67,6 +57,6 @@
 \end{axis}
 \fdeFrame{1 GiB on drive}
   {\swatch{legc}\ Encrypt\hspace{2em}\swatchHatch{legc}\ Decrypt}
-  {Whiskers: approximate 95\% t intervals within each pass.}
+  {}
 \end{tikzpicture}
 \end{document}
