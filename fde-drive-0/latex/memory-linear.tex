@@ -11,27 +11,10 @@
 \definecolor{cXTO}{HTML}{E08A3C}  % OpenSSL XTS, lighter orange
 
 % implementation / display label / colour -- listed top to bottom
-% (ordered by 32 MiB encrypt mean_ns per 4 KiB sector, fastest first;
-%  CTR/CBC ratchets omitted -- add rows to include)
 \def\SchemeList{%
-  AES-XTS-OpenSSL-full-sector/AES-\textbf{XTS} (OpenSSL)/cXTO,%
   AES-ECB/AES-\textbf{ECB}/cECB,%
   AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
-  Ratchet-XEX-SIPHASH/XEX-\textbf{SipHash}128/gDark,%
-  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gLight,%
-  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gDark,%
-  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
-  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
-  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gLight,%
-  Ratchet-XEX-SHA3/XEX-\textbf{SHA3}-256/gDark,%
-  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gLight,%
-  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
-  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gLight,%
-  Ratchet-XEX-HMAC-RIPEMD160/XEX-HMAC-\textbf{RIPEMD160}/gDark,%
-  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gLight,%
-  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gDark,%
-  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gLight,%
-  Ratchet-XEX-GHASH/XEX-\textbf{GHASH}/gDark}
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark}
 
 \begin{document}
 \pgfplotstableread[col sep=comma]{\DataFile}\data
