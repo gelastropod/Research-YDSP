@@ -182,7 +182,7 @@ def main():
 
     ax.set_yticks([y for y, _ in yticks])
     ax.set_yticklabels([s for _, s in yticks], fontweight="bold")
-    ax.set_xlabel("Mean time (ns per 4 KiB sector) \u00b7 linear scale",
+    ax.set_xlabel("Mean time (ns per 4 KiB sector)",
                   fontweight="bold")
     ax.set_title(args.title, loc="left", fontweight="bold", fontsize=16)
     ax.set_xlim(left=0)

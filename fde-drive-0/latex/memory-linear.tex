@@ -1,0 +1,89 @@
+% Mean in-memory time per 4 KiB sector (results/throughput.csv), linear axis.
+% Encrypt = solid upper half, decrypt = hatched lower half of each row.
+% Whiskers: 95% Student t intervals across trials.
+% Compile from this directory:  pdflatex memory-linear.tex
+\documentclass[tikz,border=10pt]{standalone}
+\input{fdeplot-style}
+
+\def\DataFile{../results/throughput.csv}
+\def\Volume{33554432}   % volume_bytes filter (32 MiB)
+\def\Sector{4096}       % sector_bytes filter
+\definecolor{cXTO}{HTML}{E08A3C}  % OpenSSL XTS, lighter orange
+
+% implementation / display label / colour -- listed top to bottom
+% (ordered by 32 MiB encrypt mean_ns per 4 KiB sector, fastest first;
+%  CTR/CBC ratchets omitted -- add rows to include)
+\def\SchemeList{%
+  AES-XTS-OpenSSL-full-sector/AES-\textbf{XTS} (OpenSSL)/cXTO,%
+  AES-ECB/AES-\textbf{ECB}/cECB,%
+  AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
+  Ratchet-XEX-SIPHASH/XEX-\textbf{SipHash}128/gDark,%
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gLight,%
+  Ratchet-XEX-BLAKE2S/XEX-\textbf{BLAKE2s}/gDark,%
+  Ratchet-XEX-HMAC-SHA2-224/XEX-HMAC-\textbf{SHA2}-224/gLight,%
+  Ratchet-XEX-HMAC-SHA256/XEX-HMAC-\textbf{SHA2}-256/gDark,%
+  Ratchet-XEX-BLAKE2B/XEX-\textbf{BLAKE2b}/gLight,%
+  Ratchet-XEX-SHA3/XEX-\textbf{SHA3}-256/gDark,%
+  Ratchet-XEX-CMAC/XEX-\textbf{CMAC}/gLight,%
+  Ratchet-XEX-HMAC-BLAKE2S-256/XEX-HMAC-\textbf{BLAKE2s}-256/gDark,%
+  Ratchet-XEX-KMAC/XEX-\textbf{KMAC}/gLight,%
+  Ratchet-XEX-HMAC-RIPEMD160/XEX-HMAC-\textbf{RIPEMD160}/gDark,%
+  Ratchet-XEX-HMAC-SM3/XEX-HMAC-\textbf{SM3}/gLight,%
+  Ratchet-XEX-HMAC-SHA3-256/XEX-HMAC-\textbf{SHA3}-256/gDark,%
+  Ratchet-XEX-HMAC-SHA3-224/XEX-HMAC-\textbf{SHA3}-224/gLight,%
+  Ratchet-XEX-GHASH/XEX-\textbf{GHASH}/gDark}
+
+\begin{document}
+\pgfplotstableread[col sep=comma]{\DataFile}\data
+\pgfplotstablegetrowsof{\data}\edef\Nrows{\fpeval{\pgfplotsretval-1}}
+\xdef\Xmax{0}\xdef\NT{0}\xdef\ytl{}\xdef\NTrials{?}
+\foreach \impl/\lbl/\clr [count=\i from 0] in \SchemeList {%
+  \xdef\NT{\i}%
+  \foreach \op in {encrypt,decrypt}{%
+    \xdef\mean{0}\xdef\half{0}%
+    \foreach \r in {0,...,\Nrows}{%
+      \pgfplotstablegetelem{\r}{implementation}\of{\data}%
+      \ifnum\pdfstrcmp{\pgfplotsretval}{\impl}=0
+        \pgfplotstablegetelem{\r}{operation}\of{\data}%
+        \ifnum\pdfstrcmp{\pgfplotsretval}{\op}=0
+          \pgfplotstablegetelem{\r}{volume_bytes}\of{\data}%
+          \ifnum\pdfstrcmp{\pgfplotsretval}{\Volume}=0
+            \pgfplotstablegetelem{\r}{sector_bytes}\of{\data}%
+            \ifnum\pdfstrcmp{\pgfplotsretval}{\Sector}=0
+              \pgfplotstablegetelem{\r}{mean_ns}\of{\data}\edef\mns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{stdev_ns}\of{\data}\edef\sns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{trials}\of{\data}\edef\tr{\pgfplotsretval}%
+              \xdef\NTrials{\tr}%
+              \edef\df{\fpeval{\tr-1}}%
+              \xdef\mean{\fpeval{\mns/(\Volume/\Sector)}}%
+              \xdef\half{\fpeval{\tnf{\df}*(\sns/sqrt(\tr))/(\Volume/\Sector)}}%
+            \fi
+          \fi
+        \fi
+      \fi
+    }%
+    \expandafter\xdef\csname mean@\op @\i\endcsname{\mean}%
+    \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
+    \xdef\Xmax{\fpeval{max(\Xmax,\mean+\half)}}%
+  }%
+  \expandafter\xdef\csname clr@\i\endcsname{\clr}%
+  \expandafter\fdeStoreLabel\expandafter{\i}{\lbl}%
+}
+\edef\Nm{\NT}
+\edef\Xmax{\fpeval{\Xmax*1.03}}
+\edef\H{\fpeval{\RowH*(\Nm+1)}}
+\edef\VolMiB{\fpeval{\Volume/1048576}}
+\fdeYTicks
+
+\begin{tikzpicture}
+\begin{axis}[fdebars, kticks, height=\H cm,
+  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\Nm+0.5,
+  ytick/.expanded=\yts, yticklabels/.expand once=\ytl,
+  xlabel={Mean time (ns per 4\,KiB sector)}]
+\fdePairedRows
+\end{axis}
+\fdeFrame{\VolMiB\ MiB in memory}
+  {\swatch{legc}\ Encrypt\hspace{1.5em}\swatchHatch{legc}\ Decrypt}
+  {}
+\end{tikzpicture}
+\end{document}

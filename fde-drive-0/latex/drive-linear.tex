@@ -1,0 +1,136 @@
+% Mean drive time per 4 KiB sector (results/drive_{encrypt,decrypt}_<alias>.csv).
+% Encrypt = solid top half, decrypt = hatched bottom half (one contiguous bar).
+% Whiskers: approximate 95% t intervals within each pass.
+% Compile from this directory:  pdflatex drive-linear.tex
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{patterns}
+\usepackage{pgfplotstable}
+
+% ---- palette (same as the python scripts) ----
+\definecolor{cECB}{HTML}{2A5D8F}
+\definecolor{cXTS}{HTML}{CC6600}
+\definecolor{gA}{HTML}{3F7D76}
+\definecolor{gB}{HTML}{5A938A}
+\definecolor{gC}{HTML}{356E6B}
+\definecolor{gD}{HTML}{4F8A84}
+\definecolor{gE}{HTML}{2F6B63}
+\definecolor{gF}{HTML}{5F9A90}
+\definecolor{gG}{HTML}{6FA79C}
+\definecolor{gH}{HTML}{39766D}
+\definecolor{gI}{HTML}{4A8880}
+\definecolor{gJ}{HTML}{2E6A62}
+\definecolor{gK}{HTML}{679E92}
+\definecolor{gL}{HTML}{437F75}
+\definecolor{rowband}{HTML}{EEF5F7}
+
+% drive-alias / display label / colour -- listed top to bottom.
+% Each alias needs results/drive_encrypt_<alias>.csv and
+% results/drive_decrypt_<alias>.csv to exist.
+\def\SchemeList{%
+  ecb/AES-ECB/cECB,%
+  xts/AES-XTS/cXTS,%
+  xex-siphash/XEX-SipHash128/gA,%
+  xex-blake3/XEX-BLAKE3/gB,%
+  xex-blake2s/XEX-BLAKE2s/gC,%
+  xex-hmac-sha2-224/XEX-HMAC-SHA2-224/gD,%
+  xex-hmac-sha256/XEX-HMAC-SHA2-256/gE,%
+  xex-blake2b/XEX-BLAKE2b/gF,%
+  xex-sha3/XEX-SHA3-256/gG,%
+  xex-cmac/XEX-CMAC/gH,%
+  xex-hmac-blake2s-256/XEX-HMAC-BLAKE2s-256/gI,%
+  xex-kmac/XEX-KMAC/gJ,%
+  xex-hmac-ripemd160/XEX-HMAC-RIPEMD160/gK,%
+  xex-hmac-sm3/XEX-HMAC-SM3/gL,%
+  xex-hmac-sha3-256/XEX-HMAC-SHA3-256/gA,%
+  xex-hmac-sha3-224/XEX-HMAC-SHA3-224/gB,%
+  xex-ghash/XEX-GHASH/gC}
+
+\begin{document}
+% ---------- pass 1: per-file mean / CI of ns per 4 KiB sector ----------
+\edef\Xmax{0}\edef\NT{0}\edef\ytl{}
+\foreach \alias/\lbl/\clr [count=\i from 0] in \SchemeList {%
+  \xdef\NT{\i}%
+  \foreach \op in {encrypt,decrypt}{%
+    \edef\fname{../results/drive_\op_\alias.csv}%
+    \pgfplotstableread[col sep=comma]{\fname}\data
+    \pgfplotstablegetrowsof{\data}%
+    \pgfmathtruncatemacro{\R}{\pgfmathresult-1}%
+    \edef\n{0}\edef\sx{0.}\edef\sxx{0.}\edef\pe{0.}\edef\pb{0.}%
+    \foreach \r in {0,...,\R}{%
+      \pgfplotstablegetelem{\r}{elapsed_s}\of{\data}\edef\e{\pgfplotsretval}%
+      \pgfplotstablegetelem{\r}{bytes_done}\of{\data}\edef\b{\pgfplotsretval}%
+      \pgfmathsetmacro{\x}{(\e-\pe)*1000000000/((\b-\pb)/4096)}%
+      \pgfmathsetmacro{\sx}{\sx+\x}\xdef\sx{\sx}%
+      \pgfmathsetmacro{\sxx}{\sxx+\x*\x}\xdef\sxx{\sxx}%
+      \xdef\n{\the\numexpr\n+1\relax}%
+      \xdef\pe{\e}\xdef\pb{\b}%
+    }%
+    \pgfmathsetmacro{\mean}{\sx/\n}%
+    \pgfmathsetmacro{\var}{(\sxx-\sx*\sx/\n)/(\n-1)}%
+    \pgfmathsetmacro{\half}{1.96*sqrt(max(\var,0))/sqrt(\n)}%
+    \expandafter\xdef\csname mean@\op @\i\endcsname{\mean}%
+    \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
+    \pgfmathsetmacro{\tmp}{max(\Xmax,\mean+\half)}\xdef\Xmax{\tmp}%
+  }%
+  \expandafter\xdef\csname lbl@\i\endcsname{\lbl}%
+  \expandafter\xdef\csname clr@\i\endcsname{\clr}%
+  \ifnum\i=0 \xdef\ytl{\lbl}\else\xdef\ytl{\lbl,\ytl}\fi
+}
+\pgfmathtruncatemacro{\Nm}{\NT}
+\pgfmathsetmacro{\Xmax}{\Xmax*1.08}
+\pgfmathsetmacro{\H}{0.62*(\NT+1)+2.2}
+\edef\yts{0}
+\ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi
+
+\begin{tikzpicture}
+\begin{axis}[
+  width=15cm, height=\H cm,
+  xmin=0, xmax=\Xmax, ymin=-0.5, ymax=\NT+0.5,
+  xlabel={Mean time (ns per 4\,KiB sector)},
+  xlabel style={font=\bfseries},
+  ytick/.expanded=\yts, yticklabels/.expanded=\ytl,
+  yticklabel style={font=\bfseries},
+  xmajorgrids, grid style={black!15},
+  xticklabel={\ifdim\tick pt<1pt $0$\else
+    \pgfmathparse{\tick/1000}\pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}k\fi},
+  axis line style={black!50},
+  legend style={at={(0.98,0.97)},anchor=north east,draw=none,fill=none},
+]
+\foreach \k in {0,...,\Nm}{%
+  \pgfmathtruncatemacro{\y}{\Nm-\k}%
+  \pgfmathsetmacro{\mE}{\csname mean@encrypt@\k\endcsname}%
+  \pgfmathsetmacro{\hE}{\csname half@encrypt@\k\endcsname}%
+  \pgfmathsetmacro{\mD}{\csname mean@decrypt@\k\endcsname}%
+  \pgfmathsetmacro{\hD}{\csname half@decrypt@\k\endcsname}%
+  \edef\clr{\csname clr@\k\endcsname}%
+  \pgfmathparse{mod(\k,2)}%
+  \ifnum\pgfmathresult=0
+    \fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);
+  \fi
+  \fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.4);
+  \draw[black] (axis cs:{\mE-\hE},\y+0.2) -- (axis cs:{\mE+\hE},\y+0.2)
+               (axis cs:{\mE-\hE},\y+0.14) -- (axis cs:{\mE-\hE},\y+0.26)
+               (axis cs:{\mE+\hE},\y+0.14) -- (axis cs:{\mE+\hE},\y+0.26);
+  \fill[\clr] (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+  \fill[pattern=north east lines, pattern color=white]
+       (axis cs:0,\y-0.4) rectangle (axis cs:\mD,\y);
+  \draw[black] (axis cs:{\mD-\hD},\y-0.2) -- (axis cs:{\mD+\hD},\y-0.2)
+               (axis cs:{\mD-\hD},\y-0.26) -- (axis cs:{\mD-\hD},\y-0.14)
+               (axis cs:{\mD+\hD},\y-0.26) -- (axis cs:{\mD+\hD},\y-0.14);
+}
+\addlegendimage{area legend, fill=black!45}
+\addlegendentry{Encrypt}
+\addlegendimage{area legend, fill=black!45,
+  postaction={pattern=north east lines, pattern color=white}}
+\addlegendentry{Decrypt}
+
+\node[anchor=south west,font=\bfseries\fontsize{17}{20}\selectfont]
+  at (rel axis cs:-0.02,1.03) {1 GiB on drive};
+\node[anchor=north west,font=\scriptsize,text=black!60]
+  at (rel axis cs:-0.02,-0.11)
+  {Whiskers: approximate 95\% t intervals within each pass.};
+\end{axis}
+\end{tikzpicture}
+\end{document}

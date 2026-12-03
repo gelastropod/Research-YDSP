@@ -1,0 +1,111 @@
+% Shared look for the fde-drive-0 figures, matching figures/*.png:
+% sans-serif text, no axis frame or tick marks, light vertical grid,
+% banded rows, title top left with the legend on the same line.
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{sansmath}
+\sansmath
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{patterns,patterns.meta}
+\usepackage{pgfplotstable}
+\usepackage{xfp}
+
+% ---- palette (sampled from figures/drive-log.png) ----
+\definecolor{cECB}{HTML}{386F9C}
+\definecolor{cXTS}{HTML}{BC6822}
+\definecolor{gDark}{HTML}{1F7464}
+\definecolor{gLight}{HTML}{5CA58A}
+\definecolor{rowband}{HTML}{F4F7F7}
+\definecolor{gridc}{HTML}{D6DFE2}
+\definecolor{textc}{HTML}{18262F}
+\definecolor{subtextc}{HTML}{43545F}
+\definecolor{legc}{HTML}{5B6D78}
+\definecolor{refline}{HTML}{4E6E73}
+
+\tikzset{hatch/.style={pattern={Lines[angle=45,distance=2.5pt,line width=0.5pt]},
+                       pattern color=white}}
+
+\def\RowH{0.82}   % cm per scheme row
+\def\AxisW{15}    % cm, plot area width
+
+\pgfplotsset{fdebars/.style={
+  scale only axis, width=\AxisW cm,
+  axis line style={draw=none}, tick style={draw=none},
+  xmajorgrids, grid style={gridc, line width=0.6pt},
+  scaled x ticks=false, clip=false,
+  ticklabel style={text=textc, font=\scriptsize},
+  xlabel style={text=textc, font=\scriptsize},
+  max space between ticks=70,
+}}
+
+% t_{0.975, df}
+\newcommand{\tnf}[1]{\ifnum#1=1 12.706\else\ifnum#1=2 4.303\else
+  \ifnum#1=3 3.182\else\ifnum#1=4 2.776\else\ifnum#1=5 2.571\else
+  \ifnum#1=6 2.447\else\ifnum#1=7 2.365\else\ifnum#1=8 2.306\else
+  \ifnum#1=9 2.262\else 1.96\fi\fi\fi\fi\fi\fi\fi\fi\fi}
+
+% x tick labels in thousands: 0, 50k, 100k, ...
+\pgfplotsset{kticks/.style={xticklabel={%
+  \pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+  \pgfmathparse{\tick/1000}%
+  \pgfmathprintnumber[fixed,precision=0,1000 sep={}]{\pgfmathresult}%
+  \ifdim\pgfmathresult pt>0.5pt k\fi}}}
+
+% legend swatches
+\newcommand{\swatch}[1]{\tikz[baseline=0.1ex]\fill[#1] (0,0) rectangle (0.6,0.24);}
+\newcommand{\swatchHatch}[1]{\tikz[baseline=0.1ex]{\fill[#1] (0,0) rectangle (0.6,0.24);
+  \fill[hatch] (0,0) rectangle (0.6,0.24);}}
+\newcommand{\swatchDash}{\tikz[baseline=0.1ex]\draw[refline,dashed,line width=0.8pt]
+  (0,0.12) -- (0.6,0.12);}
+
+% Scheme labels are stored unexpanded so \textbf survives \xdef.
+\newcommand{\fdeStoreLabel}[2]{% #1 = index, #2 = macro holding the label
+  \expandafter\xdef\csname lbl@#1\endcsname{\unexpanded\expandafter{#2}}%
+  \ifnum#1=0 \xdef\ytl{\unexpanded\expandafter{#2}}%
+  \else\xdef\ytl{\unexpanded\expandafter{#2},\unexpanded\expandafter{\ytl}}\fi}
+
+% y tick positions 0..\Nm
+\newcommand{\fdeYTicks}{\xdef\yts{0}%
+  \ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi}
+
+% Encrypt (solid, upper) / decrypt (hatched, lower) rows with whiskers.
+% Needs \Nm, \Xmax and mean@<op>@<k>, half@<op>@<k>, clr@<k>.
+\newcommand{\fdePairedRows}{%
+  \foreach \k in {0,...,\Nm}{%
+    \edef\y{\the\numexpr\Nm-\k\relax}%
+    \edef\mE{\csname mean@encrypt@\k\endcsname}%
+    \edef\mD{\csname mean@decrypt@\k\endcsname}%
+    \edef\lE{\fpeval{\mE-\csname half@encrypt@\k\endcsname}}%
+    \edef\rE{\fpeval{\mE+\csname half@encrypt@\k\endcsname}}%
+    \edef\lD{\fpeval{\mD-\csname half@decrypt@\k\endcsname}}%
+    \edef\rD{\fpeval{\mD+\csname half@decrypt@\k\endcsname}}%
+    \edef\clr{\csname clr@\k\endcsname}%
+    \ifodd\k\relax\else
+      \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
+    \fi
+    \edef\temp{%
+      \noexpand\fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.33);
+      \noexpand\fill[\clr] (axis cs:0,\y-0.33) rectangle (axis cs:\mD,\y);
+      \noexpand\fill[hatch] (axis cs:0,\y-0.33) rectangle (axis cs:\mD,\y);
+      \noexpand\draw[black,line width=0.7pt]
+        (axis cs:\lE,\y+0.165) -- (axis cs:\rE,\y+0.165)
+        (axis cs:\lE,\y+0.105) -- (axis cs:\lE,\y+0.225)
+        (axis cs:\rE,\y+0.105) -- (axis cs:\rE,\y+0.225)
+        (axis cs:\lD,\y-0.165) -- (axis cs:\rD,\y-0.165)
+        (axis cs:\lD,\y-0.225) -- (axis cs:\lD,\y-0.105)
+        (axis cs:\rD,\y-0.225) -- (axis cs:\rD,\y-0.105);}\temp
+  }}
+
+% Title top left, legend right-aligned on the same line, footnote below.
+% Use after \end{axis}.  #1 title, #2 legend content, #3 footnote.
+\newcommand{\fdeFrame}[3]{%
+  \node[anchor=south west, inner sep=0, text=black,
+        font=\bfseries\fontsize{13}{16}\selectfont]
+    (fdetitle) at ([yshift=16pt]current axis.outer north west) {#1};
+  \node[anchor=east, inner sep=0, text=textc, font=\scriptsize]
+    at (fdetitle.east -| current axis.east) {#2};
+  \if\relax\detokenize{#3}\relax\else
+  \node[anchor=north west, inner sep=0, text=subtextc, font=\scriptsize]
+    at ([yshift=-10pt]current axis.outer south west) {#3};\fi}
