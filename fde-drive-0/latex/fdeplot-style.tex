@@ -53,6 +53,12 @@
   \pgfmathprintnumber[fixed,precision=0,1000 sep={}]{\pgfmathresult}%
   \ifdim\pgfmathresult pt>0.5pt k\fi}}}
 
+% log-axis tick labels (\tick is the natural log of the value)
+\pgfplotsset{logkticks/.style={xticklabel={%
+  \pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+  \pgfmathparse{exp(\tick)/1000}%
+  \pgfmathprintnumber[fixed,precision=0,1000 sep={}]{\pgfmathresult}k}}}
+
 % legend swatches
 \newcommand{\swatch}[1]{\tikz[baseline=0.1ex]\fill[#1] (0,0) rectangle (0.6,0.24);}
 \newcommand{\swatchHatch}[1]{\tikz[baseline=0.1ex]{\fill[#1] (0,0) rectangle (0.6,0.24);
@@ -70,6 +76,8 @@
 \newcommand{\fdeYTicks}{\xdef\yts{0}%
   \ifnum\Nm>0 \foreach \k in {1,...,\Nm}{\xdef\yts{\yts,\k}}\fi}
 
+% Bars start at \fdeBase (0 for linear axes, xmin for log axes).
+\def\fdeBase{0}
 % Encrypt (solid, upper) / decrypt (hatched, lower) rows with whiskers.
 % Needs \Nm, \Xmax and mean@<op>@<k>, half@<op>@<k>, clr@<k>.
 \newcommand{\fdePairedRows}{%
@@ -83,12 +91,12 @@
     \edef\rD{\fpeval{\mD+\csname half@decrypt@\k\endcsname}}%
     \edef\clr{\csname clr@\k\endcsname}%
     \ifodd\k\relax\else
-      \edef\temp{\noexpand\fill[rowband] (axis cs:0,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
+      \edef\temp{\noexpand\fill[rowband] (axis cs:\fdeBase,\y-0.5) rectangle (axis cs:\Xmax,\y+0.5);}\temp
     \fi
     \edef\temp{%
-      \noexpand\fill[\clr] (axis cs:0,\y) rectangle (axis cs:\mE,\y+0.33);
-      \noexpand\fill[\clr] (axis cs:0,\y-0.33) rectangle (axis cs:\mD,\y);
-      \noexpand\fill[hatch] (axis cs:0,\y-0.33) rectangle (axis cs:\mD,\y);
+      \noexpand\fill[\clr] (axis cs:\fdeBase,\y) rectangle (axis cs:\mE,\y+0.33);
+      \noexpand\fill[\clr] (axis cs:\fdeBase,\y-0.33) rectangle (axis cs:\mD,\y);
+      \noexpand\fill[hatch] (axis cs:\fdeBase,\y-0.33) rectangle (axis cs:\mD,\y);
       \noexpand\draw[black,line width=0.7pt]
         (axis cs:\lE,\y+0.165) -- (axis cs:\rE,\y+0.165)
         (axis cs:\lE,\y+0.105) -- (axis cs:\lE,\y+0.225)
