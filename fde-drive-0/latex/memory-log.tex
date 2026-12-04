@@ -1,0 +1,76 @@
+% Mean in-memory time per 4 KiB sector (results/throughput.csv), logarithmic axis.
+% Encrypt = solid upper half, decrypt = hatched lower half of each row.
+% Whiskers: 95% Student t intervals across trials.
+% Compile from this directory:  pdflatex memory-log.tex
+\documentclass[tikz,border=10pt]{standalone}
+\input{fdeplot-style}
+
+\def\DataFile{../results/throughput.csv}
+\def\Volume{33554432}   % volume_bytes filter (32 MiB)
+\def\Sector{4096}       % sector_bytes filter
+\definecolor{cXTO}{HTML}{E08A3C}  % OpenSSL XTS, lighter orange
+
+% implementation / display label / colour -- listed top to bottom
+\def\SchemeList{%
+  AES-ECB/AES-\textbf{ECB}/cECB,%
+  AES-XTS-manual-sequential/AES-\textbf{XTS} (manual)/cXTS,%
+  Ratchet-XEX-BLAKE3/XEX-\textbf{BLAKE3}/gDark}
+
+\begin{document}
+\pgfplotstableread[col sep=comma]{\DataFile}\data
+\pgfplotstablegetrowsof{\data}\edef\Nrows{\fpeval{\pgfplotsretval-1}}
+\xdef\Xmax{0}\xdef\Xmin{1e12}\xdef\NT{0}\xdef\ytl{}\xdef\NTrials{?}
+\foreach \impl/\lbl/\clr [count=\i from 0] in \SchemeList {%
+  \xdef\NT{\i}%
+  \foreach \op in {encrypt,decrypt}{%
+    \xdef\mean{0}\xdef\half{0}%
+    \foreach \r in {0,...,\Nrows}{%
+      \pgfplotstablegetelem{\r}{implementation}\of{\data}%
+      \ifnum\pdfstrcmp{\pgfplotsretval}{\impl}=0
+        \pgfplotstablegetelem{\r}{operation}\of{\data}%
+        \ifnum\pdfstrcmp{\pgfplotsretval}{\op}=0
+          \pgfplotstablegetelem{\r}{volume_bytes}\of{\data}%
+          \ifnum\pdfstrcmp{\pgfplotsretval}{\Volume}=0
+            \pgfplotstablegetelem{\r}{sector_bytes}\of{\data}%
+            \ifnum\pdfstrcmp{\pgfplotsretval}{\Sector}=0
+              \pgfplotstablegetelem{\r}{mean_ns}\of{\data}\edef\mns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{stdev_ns}\of{\data}\edef\sns{\pgfplotsretval}%
+              \pgfplotstablegetelem{\r}{trials}\of{\data}\edef\tr{\pgfplotsretval}%
+              \xdef\NTrials{\tr}%
+              \edef\df{\fpeval{\tr-1}}%
+              \xdef\mean{\fpeval{\mns/(\Volume/\Sector)}}%
+              \xdef\half{\fpeval{\tnf{\df}*(\sns/sqrt(\tr))/(\Volume/\Sector)}}%
+            \fi
+          \fi
+        \fi
+      \fi
+    }%
+    \expandafter\xdef\csname mean@\op @\i\endcsname{\mean}%
+    \expandafter\xdef\csname half@\op @\i\endcsname{\half}%
+    \xdef\Xmax{\fpeval{max(\Xmax,\mean+\half)}}%
+    \xdef\Xmin{\fpeval{min(\Xmin,\mean-\half)}}%
+  }%
+  \expandafter\xdef\csname clr@\i\endcsname{\clr}%
+  \expandafter\fdeStoreLabel\expandafter{\i}{\lbl}%
+}
+\edef\Nm{\NT}
+\edef\Xmax{\fpeval{\Xmax*1.15}}
+\edef\Xmin{\fpeval{\Xmin*0.75}}
+\let\fdeBase\Xmin
+\edef\H{\fpeval{\RowH*(\Nm+1)}}
+\edef\VolMiB{\fpeval{\Volume/1048576}}
+\fdeYTicks
+
+\begin{tikzpicture}
+\begin{axis}[fdebars, xmode=log, logkticks, height=\H cm,
+  xtick={1000,2000,3000,5000,10000,20000,30000,50000,100000,200000,300000,500000,1000000,2000000},
+  minor xtick={}, xmin=\Xmin, xmax=\Xmax, ymin=-0.5, ymax=\Nm+0.5,
+  ytick/.expanded=\yts, yticklabels/.expand once=\ytl,
+  xlabel={Mean time (ns per 4\,KiB sector)}]
+\fdePairedRows
+\end{axis}
+\fdeFrame{\VolMiB\ MiB in memory}
+  {\swatch{legc}\ Encrypt\hspace{1.5em}\swatchHatch{legc}\ Decrypt}
+  {}
+\end{tikzpicture}
+\end{document}

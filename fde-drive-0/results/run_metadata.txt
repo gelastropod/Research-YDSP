@@ -1,5 +1,5 @@
 benchmark_profile=full
-unix_time=1796199596
-logical_cpus=12
+unix_time=1796300616
+logical_cpus=16
 tsc_available=1
 benchmark_sink=0
