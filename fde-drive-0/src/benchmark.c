@@ -712,6 +712,141 @@ static int benchmark_random_access(const char *directory, const fde_keys *keys,
     return 0;
 }
 
+static uint64_t next_u64(uint64_t *state) {
+    uint64_t x = *state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *state = x;
+    return x * UINT64_C(0x2545F4914F6CDD1D);
+}
+
+static int benchmark_random_block_access(const char *directory,
+                                         const fde_keys *keys, int quick) {
+    const size_t sector_bytes = 4096;
+    const size_t blocks = sector_bytes / FDE_BLOCK_BYTES;
+    const size_t volume_bytes = quick ? (1u << 20) : (32u << 20);
+    const size_t sectors = volume_bytes / sector_bytes;
+    const size_t accesses = quick ? 10000 : 100000;
+    const int trials = quick ? 3 : 5;
+    const uint64_t first_sector = 1000;
+    int status = -1;
+
+    uint8_t *plain = malloc(volume_bytes);
+    uint8_t *cipher = malloc(volume_bytes);
+    uint32_t *indices = malloc(blocks * sizeof(*indices));
+    size_t *access_sectors = malloc(accesses * sizeof(*access_sectors));
+    size_t *access_blocks = malloc(accesses * sizeof(*access_blocks));
+    FILE *file = open_result(directory, "random_block_access.csv");
+    if (plain == NULL || cipher == NULL || indices == NULL ||
+        access_sectors == NULL || access_blocks == NULL || file == NULL) {
+        goto done;
+    }
+
+    fill_data(plain, volume_bytes, 521);
+    for (size_t j = 0; j < blocks; ++j) {
+        indices[j] = (uint32_t)j;
+    }
+
+    uint64_t rng = UINT64_C(0x9e3779b97f4a7c15);
+    for (size_t a = 0; a < accesses; ++a) {
+        access_sectors[a] = (size_t)(next_u64(&rng) % sectors);
+        access_blocks[a] = (size_t)(next_u64(&rng) % blocks);
+    }
+
+    fprintf(file,
+            "scheme,sector_bytes,volume_bytes,accesses,trials,"
+            "mean_ns,median_ns,stdev_ns,mean_ns_per_access,"
+            "median_ns_per_access,mean_accesses_per_s,"
+            "mean_tsc_cycles_per_access\n");
+
+    for (int scheme = 0; scheme < FDE_SCHEME_COUNT; ++scheme) {
+        fde_worker *worker = fde_worker_new(keys);
+        if (worker == NULL) {
+            goto done;
+        }
+        for (size_t s = 0; s < sectors; ++s) {
+            if (fde_encrypt(worker, (fde_scheme)scheme,
+                            plain + s * sector_bytes, indices,
+                            first_sector + s, blocks,
+                            cipher + s * sector_bytes, NULL) != 0) {
+                fde_worker_free(worker);
+                goto done;
+            }
+        }
+
+        size_t verify_count = accesses < 256 ? accesses : 256;
+        for (size_t a = 0; a < verify_count; ++a) {
+            size_t s = access_sectors[a];
+            size_t b = access_blocks[a];
+            uint8_t recovered[FDE_BLOCK_BYTES];
+            if (fde_decrypt_target(worker, (fde_scheme)scheme,
+                                   cipher + s * sector_bytes, indices,
+                                   first_sector + s, blocks, b,
+                                   recovered) != 0 ||
+                memcmp(recovered,
+                       plain + s * sector_bytes + b * FDE_BLOCK_BYTES,
+                       FDE_BLOCK_BYTES) != 0) {
+                fde_worker_free(worker);
+                goto done;
+            }
+        }
+
+        double elapsed[MAX_TRIALS] = {0};
+        double cycles[MAX_TRIALS] = {0};
+        for (int trial = 0; trial < trials; ++trial) {
+            uint8_t acc = 0;
+            uint64_t cycle_start = read_tsc();
+            uint64_t start = now_ns();
+            for (size_t a = 0; a < accesses; ++a) {
+                size_t s = access_sectors[a];
+                size_t b = access_blocks[a];
+                uint8_t recovered[FDE_BLOCK_BYTES];
+                if (fde_decrypt_target(worker, (fde_scheme)scheme,
+                                       cipher + s * sector_bytes, indices,
+                                       first_sector + s, blocks, b,
+                                       recovered) != 0) {
+                    fde_worker_free(worker);
+                    goto done;
+                }
+                acc ^= recovered[0];
+            }
+            uint64_t end = now_ns();
+            uint64_t cycle_end = read_tsc();
+            benchmark_sink ^= acc;
+            elapsed[trial] = (double)(end - start);
+            cycles[trial] = FDE_HAS_TSC ? (double)(cycle_end - cycle_start) : 0;
+        }
+
+        statistics ns = describe(elapsed, (size_t)trials);
+        statistics tsc = describe(cycles, (size_t)trials);
+        double mean_ns_per_access = ns.mean / (double)accesses;
+        double median_ns_per_access = ns.median / (double)accesses;
+        double mean_accesses_per_s = (double)accesses / (ns.mean * 1e-9);
+        fprintf(file,
+                "%s,%zu,%zu,%zu,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.6f\n",
+                fde_scheme_name((fde_scheme)scheme), sector_bytes, volume_bytes,
+                accesses, trials, ns.mean, ns.median, ns.stdev,
+                mean_ns_per_access, median_ns_per_access, mean_accesses_per_s,
+                FDE_HAS_TSC ? tsc.mean / (double)accesses : 0.0);
+
+        fde_worker_free(worker);
+    }
+
+    status = 0;
+
+done:
+    if (file != NULL) {
+        fclose(file);
+    }
+    free(access_blocks);
+    free(access_sectors);
+    free(indices);
+    free(cipher);
+    free(plain);
+    return status;
+}
+
 typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t condition;
@@ -913,7 +1048,7 @@ static void usage(const char *program) {
     fprintf(stderr,
             "Usage: %s --all [results-directory]\n"
             "       %s --quick [results-directory]\n"
-            "       %s --rq1|--rq2|--rq3|--rq4 [results-directory]\n",
+            "       %s --rq1|--rq2|--rq3|--rq4|--random-block [results-directory]\n",
             program, program, program);
 }
 
@@ -923,6 +1058,7 @@ int main(int argc, char **argv) {
     int run_rq2 = 0;
     int run_rq3 = 0;
     int run_rq4 = 0;
+    int run_random_block = 0;
     const char *directory;
     fde_keys keys;
     if (argc < 2) {
@@ -930,10 +1066,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (strcmp(argv[1], "--all") == 0) {
-        run_rq1 = run_rq2 = run_rq3 = run_rq4 = 1;
+        run_rq1 = run_rq2 = run_rq3 = run_rq4 = run_random_block = 1;
     } else if (strcmp(argv[1], "--quick") == 0) {
         quick = 1;
-        run_rq1 = run_rq2 = run_rq3 = run_rq4 = 1;
+        run_rq1 = run_rq2 = run_rq3 = run_rq4 = run_random_block = 1;
     } else if (strcmp(argv[1], "--rq1") == 0) {
         run_rq1 = 1;
     } else if (strcmp(argv[1], "--rq2") == 0) {
@@ -942,6 +1078,9 @@ int main(int argc, char **argv) {
         run_rq3 = 1;
     } else if (strcmp(argv[1], "--rq4") == 0) {
         run_rq4 = 1;
+        run_random_block = 1;
+    } else if (strcmp(argv[1], "--random-block") == 0) {
+        run_random_block = 1;
     } else {
         usage(argv[0]);
         return 2;
@@ -979,6 +1118,14 @@ int main(int argc, char **argv) {
         if (benchmark_random_access(directory, &keys, quick) != 0) {
             return 1;
         }
+    }
+    if (run_random_block) {
+        printf("RQ4: repeated random block-in-sector access...\n");
+        if (benchmark_random_block_access(directory, &keys, quick) != 0) {
+            return 1;
+        }
+    }
+    if (run_rq4) {
         printf("RQ4: inter-sector parallel scaling...\n");
         if (benchmark_parallel(directory, &keys, quick) != 0) {
             return 1;

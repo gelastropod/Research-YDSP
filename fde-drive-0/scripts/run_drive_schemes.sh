@@ -3,13 +3,15 @@
 # per-scheme throughput CSV per run (same format as drive_throughput.csv).
 #
 # Usage:
-#   scripts/run_drive_schemes.sh <encrypt|decrypt> <device> [offset_bytes] [count_bytes] [options]
+#   scripts/run_drive_schemes.sh <encrypt|decrypt|random-access> <device> [offset_bytes] [count_bytes] [options]
 #
 # Options:
 #   -s, --schemes <list>    Space- or comma-separated scheme names, or 'all'
 #                           (default: all)
 #   -o, --results-dir <dir> Directory for per-scheme CSV output (default: results)
-#       --direct            Pass O_DIRECT batched I/O through to fde_test_drive
+#   -n, --ops <count>       Number of accesses for random-access mode
+#       --seed <seed>       PRNG seed for random-access mode
+#       --direct            Pass O_DIRECT I/O through to fde_test_drive
 #       --bin <path>        fde_test_drive binary (default: build/fde_test_drive)
 #
 # Example:
@@ -27,15 +29,19 @@ bin="build/fde_test_drive"
 results_dir="results"
 schemes="all"
 direct=0
+ops=""
+seed=""
 positionals=""
 
 usage() {
 	cat >&2 <<EOF
-Usage: $0 <encrypt|decrypt> <device> [offset_bytes] [count_bytes] [options]
+Usage: $0 <encrypt|decrypt|random-access> <device> [offset_bytes] [count_bytes] [options]
   -s, --schemes <list>     scheme names or 'all' (default: all)
                            available: $ALL_SCHEMES
   -o, --results-dir <dir>  CSV output directory (default: results)
-      --direct             use O_DIRECT batched I/O
+  -n, --ops <count>        number of accesses for random-access mode
+      --seed <seed>        PRNG seed for random-access mode
+      --direct             use O_DIRECT I/O
       --bin <path>         fde_test_drive binary (default: build/fde_test_drive)
 EOF
 }
@@ -46,6 +52,10 @@ while [ $# -gt 0 ]; do
 		--schemes=*)        schemes="${1#*=}"; shift ;;
 		-o|--results-dir)   results_dir="${2:?missing value for $1}"; shift 2 ;;
 		--results-dir=*)    results_dir="${1#*=}"; shift ;;
+		-n|--ops)           ops="${2:?missing value for $1}"; shift 2 ;;
+		--ops=*)            ops="${1#*=}"; shift ;;
+		--seed)             seed="${2:?missing value for $1}"; shift 2 ;;
+		--seed=*)           seed="${1#*=}"; shift ;;
 		--bin)              bin="${2:?missing value for $1}"; shift 2 ;;
 		--bin=*)            bin="${1#*=}"; shift ;;
 		--direct)           direct=1; shift ;;
@@ -63,8 +73,8 @@ device="${2:-}"
 offset="${3:-0}"
 count="${4:-0}"
 
-if [ "$mode" != "encrypt" ] && [ "$mode" != "decrypt" ]; then
-	printf 'First argument must be encrypt or decrypt (got: %s)\n' "${mode:-<none>}" >&2
+if [ "$mode" != "encrypt" ] && [ "$mode" != "decrypt" ] && [ "$mode" != "random-access" ]; then
+	printf 'First argument must be encrypt, decrypt, or random-access (got: %s)\n' "${mode:-<none>}" >&2
 	usage
 	exit 1
 fi
@@ -96,6 +106,9 @@ done
 mkdir -p "$results_dir"
 
 if [ "$direct" -eq 1 ]; then direct_arg="direct"; else direct_arg=""; fi
+extra_flags=""
+if [ -n "$ops" ]; then extra_flags="$extra_flags --ops $ops"; fi
+if [ -n "$seed" ]; then extra_flags="$extra_flags --seed $seed"; fi
 
 succeeded=0
 failed=0
@@ -103,7 +116,7 @@ for s in $schemes; do
 	csv="$results_dir/drive_${mode}_${s}.csv"
 	printf '\n===== Scheme: %s -> %s =====\n' "$s" "$csv"
 	# shellcheck disable=SC2086
-	if "$bin" --scheme "$s" "$mode" "$device" "$offset" "$count" "$csv" $direct_arg; then
+	if "$bin" --scheme "$s" $extra_flags "$mode" "$device" "$offset" "$count" "$csv" $direct_arg; then
 		succeeded=$((succeeded + 1))
 	else
 		failed=$((failed + 1))
