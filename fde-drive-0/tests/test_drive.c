@@ -7,18 +7,36 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <linux/fs.h>
 #include <time.h>
 
 #define SECTOR_BYTES 4096
 #define BATCH_BYTES (1024 * 1024)
 #define DEFAULT_SCHEME FDE_RATCHET_CTR_AES
+#define DEFAULT_RANDOM_OPS UINT64_C(10000)
+#define DEFAULT_RANDOM_SEED UINT64_C(0x9e3779b97f4a7c15)
 #define BAR_WIDTH 40
 
-double now_seconds() {
+static volatile uint8_t drive_sink = 0;
+
+static uint64_t now_ns(void) {
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+	return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t next_u64(uint64_t *state) {
+	uint64_t x = *state;
+	x ^= x >> 12;
+	x ^= x << 25;
+	x ^= x >> 27;
+	*state = x;
+	return x * UINT64_C(0x2545F4914F6CDD1D);
+}
+
+double now_seconds(void) {
+	return (double)now_ns() / 1e9;
 }
 
 int fd;
@@ -50,6 +68,22 @@ void print_progress(uint64_t written, uint64_t total, double cumulative_mbps) {
 		(unsigned long long)(written / (1024 * 1024)),
 		(unsigned long long)(total / (1024 * 1024)),
 		cumulative_mbps);
+	fflush(stdout);
+}
+
+static void print_progress_ops(uint64_t done, uint64_t total, double cumulative_ops_s) {
+	double frac = total ? (double)done / (double)total : 1.0;
+	if (frac > 1.0) frac = 1.0;
+	int filled = (int)(frac * BAR_WIDTH);
+
+	printf("\r[");
+	for (int i = 0; i < BAR_WIDTH; i++)
+		putchar(i < filled ? '#' : '.');
+	printf("] %6.1f%% (%llu / %llu ops), %.1f ops/s",
+		frac * 100.0,
+		(unsigned long long)done,
+		(unsigned long long)total,
+		cumulative_ops_s);
 	fflush(stdout);
 }
 
@@ -94,9 +128,12 @@ int parse_scheme(const char *arg, fde_scheme *out) {
 
 void print_usage(const char *prog) {
 	fprintf(stderr,
-			"Usage: %s [--scheme <name>] <encrypt/decrypt> <device> [offset_bytes] [count_bytes] [csv_path] [direct]\n"
+			"Usage: %s [--scheme <name>] [--ops <count>] [--seed <seed>] "
+			"<encrypt|decrypt|random-access> <device> [offset_bytes] [count_bytes] [csv_path] [direct]\n"
+			"  --ops, -n <count>  Number of random block accesses for random-access mode (default %llu)\n"
+			"  --seed <seed>      64-bit PRNG seed for random-access mode\n"
 			"Schemes (default %s):\n",
-			prog, fde_scheme_name(DEFAULT_SCHEME));
+			prog, (unsigned long long)DEFAULT_RANDOM_OPS, fde_scheme_name(DEFAULT_SCHEME));
 	for (size_t i = 0; i < sizeof(scheme_aliases) / sizeof(scheme_aliases[0]); i++)
 		fprintf(stderr, "  %-11s %s\n", scheme_aliases[i].alias,
 				fde_scheme_name(scheme_aliases[i].scheme));
@@ -104,6 +141,8 @@ void print_usage(const char *prog) {
 
 int main(int argc, char *argv[]) {
 	fde_scheme scheme = DEFAULT_SCHEME;
+	uint64_t random_ops = DEFAULT_RANDOM_OPS;
+	uint64_t random_seed = DEFAULT_RANDOM_SEED;
 	int nargs = 1;
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--scheme") == 0 || strcmp(argv[i], "-s") == 0) {
@@ -114,6 +153,30 @@ int main(int argc, char *argv[]) {
 				return 1;
 			}
 			i++;
+		}
+		else if (strcmp(argv[i], "--ops") == 0 || strcmp(argv[i], "-n") == 0) {
+			if (i + 1 >= argc) {
+				fprintf(stderr, "Missing value for %s\n", argv[i]);
+				print_usage(argv[0]);
+				return 1;
+			}
+			random_ops = strtoull(argv[++i], NULL, 0);
+			if (random_ops == 0) {
+				fprintf(stderr, "--ops must be positive\n");
+				return 1;
+			}
+		}
+		else if (strcmp(argv[i], "--seed") == 0) {
+			if (i + 1 >= argc) {
+				fprintf(stderr, "Missing value for --seed\n");
+				print_usage(argv[0]);
+				return 1;
+			}
+			random_seed = strtoull(argv[++i], NULL, 0);
+			if (random_seed == 0) {
+				fprintf(stderr, "--seed must be non-zero\n");
+				return 1;
+			}
 		}
 		else {
 			argv[nargs++] = argv[i];
@@ -128,8 +191,9 @@ int main(int argc, char *argv[]) {
 
 	int do_encrypt = strcmp(argv[1], "encrypt") == 0;
 	int do_decrypt = strcmp(argv[1], "decrypt") == 0;
-	if (!do_encrypt && !do_decrypt) {
-		fprintf(stderr, "First argument must be 'encrypt' or 'decrypt'\n");
+	int do_random = strcmp(argv[1], "random-access") == 0;
+	if (!do_encrypt && !do_decrypt && !do_random) {
+		fprintf(stderr, "First argument must be 'encrypt', 'decrypt', or 'random-access'\n");
 		return 1;
 	}
 
@@ -144,24 +208,31 @@ int main(int argc, char *argv[]) {
 		return 1;
 	}
 
-	fd = open(device, O_RDWR | (use_direct ? O_DIRECT : 0));
+	int open_flags = (do_random ? O_RDONLY : O_RDWR) | (use_direct ? O_DIRECT : 0);
+	fd = open(device, open_flags);
 	if (fd < 0) {
 		perror(use_direct ? "open (with O_DIRECT)" : "open");
 		return 1;
 	}
 
-	size_t io_bytes = use_direct ? BATCH_BYTES : SECTOR_BYTES;
+	size_t io_bytes = (!do_random && use_direct) ? BATCH_BYTES : SECTOR_BYTES;
 	uint64_t io_sectors = io_bytes / SECTOR_BYTES;
 	printf("Scheme: %s\n", fde_scheme_name(scheme));
 	if (use_direct) {
-		printf("Using O_DIRECT with batch size of %zu KB\n", io_bytes / 1024);
+		printf("Using O_DIRECT with %s size of %zu KB\n",
+			   do_random ? "read" : "batch", io_bytes / 1024);
 	}
 
 	uint64_t dev_size = 0;
 	if (ioctl(fd, BLKGETSIZE64, &dev_size) < 0) {
-		perror("ioctl(BLKGETSIZE64)");
-		close(fd);
-		return 1;
+		struct stat st;
+		if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+			dev_size = (uint64_t)st.st_size;
+		} else {
+			perror("ioctl(BLKGETSIZE64)");
+			close(fd);
+			return 1;
+		}
 	}
 
 	if ((uint64_t)offset > dev_size) {
@@ -215,6 +286,121 @@ int main(int argc, char *argv[]) {
 	}
 
 	uint64_t total_sectors = total_bytes / SECTOR_BYTES;
+	uint64_t first_sector = (uint64_t)offset / SECTOR_BYTES;
+
+	if (do_random) {
+		if (total_sectors == 0) {
+			fprintf(stderr, "Region must contain at least one %d-byte sector\n", SECTOR_BYTES);
+			cleanup();
+		}
+		uint64_t update_interval = random_ops / 1000;
+		if (update_interval == 0) update_interval = 1;
+
+		if (csv_path != NULL) {
+			csv_file = fopen(csv_path, "w");
+			if (csv_file == NULL) {
+				perror("fopen (csv_path)");
+				cleanup();
+			}
+			fprintf(csv_file, "elapsed_s,accesses_done,sector,target_block,"
+							  "instant_ops_s,cumulative_ops_s,crypto_ns,io_ns\n");
+		}
+
+		double start_time = now_seconds();
+		double last_sample_time = start_time;
+		uint64_t last_sample_ops = 0;
+		uint64_t total_crypto_ns = 0, total_io_ns = 0;
+		uint64_t rng = random_seed;
+
+		print_progress_ops(0, random_ops, 0.0);
+
+		for (uint64_t op = 1; op <= random_ops; op++) {
+			uint64_t s = next_u64(&rng) % total_sectors;
+			size_t target = (size_t)(next_u64(&rng) % blocks);
+			uint64_t sector_number = first_sector + s;
+			off_t sector_offset = offset + (off_t)(s * SECTOR_BYTES);
+			uint8_t recovered[FDE_BLOCK_BYTES];
+
+			uint64_t io_start = now_ns();
+			if (pread(fd, in_buf, SECTOR_BYTES, sector_offset) != (ssize_t)SECTOR_BYTES) {
+				perror("pread");
+				cleanup();
+			}
+			total_io_ns += now_ns() - io_start;
+
+			uint64_t crypto_start = now_ns();
+			if (fde_decrypt_target(worker, scheme, in_buf, indices,
+								   sector_number, blocks, target,
+								   recovered) != 0) {
+				fprintf(stderr, "fde_decrypt_target failed at sector %llu block %zu\n",
+						(unsigned long long)sector_number, target);
+				cleanup();
+			}
+			total_crypto_ns += now_ns() - crypto_start;
+			drive_sink ^= recovered[0];
+
+			if (op - last_sample_ops >= update_interval || op == random_ops) {
+				double now = now_seconds();
+				double total_elapsed = now - start_time;
+				double elapsed = now - last_sample_time;
+				uint64_t ops_since_last = op - last_sample_ops;
+
+				double instant_ops_s = (elapsed > 0.0) ? ((double)ops_since_last / elapsed) : 0.0;
+				double cumulative_ops_s = (total_elapsed > 0.0) ? ((double)op / total_elapsed) : 0.0;
+
+				print_progress_ops(op, random_ops, cumulative_ops_s);
+
+				if (csv_file != NULL)
+					fprintf(csv_file, "%.6f,%llu,%llu,%zu,%.3f,%.3f,%llu,%llu\n",
+							total_elapsed, (unsigned long long)op,
+							(unsigned long long)sector_number, target + 1,
+							instant_ops_s, cumulative_ops_s,
+							(unsigned long long)total_crypto_ns,
+							(unsigned long long)total_io_ns);
+
+				last_sample_time = now;
+				last_sample_ops = op;
+			}
+		}
+		printf("\n");
+
+		double total_elapsed = now_seconds() - start_time;
+		double crypto_s = (double)total_crypto_ns / 1e9;
+		double io_s = (double)total_io_ns / 1e9;
+		double overhead_s = total_elapsed - crypto_s - io_s;
+		if (overhead_s < 0.0) overhead_s = 0.0;
+
+		printf("Random access complete, %llu accesses across %llu sectors "
+			   "(%d-byte sectors, %u-byte target blocks, sink=%u)\n",
+			   (unsigned long long)random_ops,
+			   (unsigned long long)total_sectors,
+			   SECTOR_BYTES, (unsigned)FDE_BLOCK_BYTES,
+			   (unsigned)drive_sink);
+		if (total_elapsed > 0.0) {
+			printf("Mean latency: %.1f ns/access (crypto %.1f ns, disk I/O %.1f ns), %.1f ops/s\n",
+				   (total_elapsed * 1e9) / (double)random_ops,
+				   (double)total_crypto_ns / (double)random_ops,
+				   (double)total_io_ns / (double)random_ops,
+				   (double)random_ops / total_elapsed);
+			printf("Time breakdown: crypto %.1f%% (%.3fs), disk I/O %.1f%% (%.3fs), other overhead %.1f%% (%.3fs) -- %.3fs total\n",
+				   100.0 * crypto_s / total_elapsed, crypto_s,
+				   100.0 * io_s / total_elapsed, io_s,
+				   100.0 * overhead_s / total_elapsed, overhead_s,
+				   total_elapsed);
+		}
+		if (csv_file != NULL) {
+			fclose(csv_file);
+			printf("Random access data written to %s\n", csv_path);
+		}
+
+		free(in_buf);
+		free(out_buf);
+		free(indices);
+		fde_worker_free(worker);
+		close(fd);
+		return 0;
+	}
+
 	uint64_t update_interval = total_sectors / 1000;
 	if (update_interval == 0) update_interval = 1;
 
@@ -237,8 +423,6 @@ int main(int argc, char *argv[]) {
 	uint64_t total_seed_ns = 0, total_data_ns = 0, total_evolution_ns = 0, total_io_ns = 0;
 
 	print_progress(0, total_bytes, 0.0);
-
-	uint64_t first_sector = (uint64_t)offset / SECTOR_BYTES;
 
 	for (uint64_t s = 0; s < total_sectors; ) {
 		uint64_t batch_sectors = total_sectors - s;

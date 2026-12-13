@@ -80,7 +80,7 @@ SAN_TEST_BIN  := $(SAN_BUILD_DIR)/fde_test
 .DEFAULT_GOAL := all
 
 .PHONY: all test test-drive test-drive-schemes file-tool sanitize sanitize-leaks clean rebuild \
-	quick benchmark bench rq1 rq2 rq3 rq4 capture results run-all help
+	quick benchmark bench rq1 rq2 rq3 rq4 random-block capture results run-all help
 
 all: $(BENCH_BIN)
 
@@ -91,10 +91,15 @@ DRIVE_MODE ?= encrypt
 DRIVE_SCHEMES ?= all
 DRIVE_RESULTS ?= results
 DRIVE_DIRECT ?=
+DRIVE_OPS ?=
+DRIVE_SEED ?=
 
 test-drive: $(TEST_DRIVE_BIN)
 ifdef DRIVE_DEVICE
-	$(TEST_DRIVE_BIN) $(if $(DRIVE_SCHEME),--scheme $(DRIVE_SCHEME)) $(DRIVE_MODE) $(DRIVE_DEVICE) $(DRIVE_OFFSET) $(DRIVE_COUNT)
+	$(TEST_DRIVE_BIN) $(if $(DRIVE_SCHEME),--scheme $(DRIVE_SCHEME)) \
+		$(if $(DRIVE_OPS),--ops $(DRIVE_OPS)) \
+		$(if $(DRIVE_SEED),--seed $(DRIVE_SEED)) \
+		$(DRIVE_MODE) $(DRIVE_DEVICE) $(DRIVE_OFFSET) $(DRIVE_COUNT)
 else
 	@printf 'Build %s.\nSet DRIVE_DEVICE to run it, e.g.:\nmake test-drive DRIVE_DEVICE=/dev/sda\n' "$(TEST_DRIVE_BIN)"
 endif
@@ -102,7 +107,9 @@ endif
 test-drive-schemes: $(TEST_DRIVE_BIN)
 ifdef DRIVE_DEVICE
 	sh scripts/run_drive_schemes.sh $(DRIVE_MODE) $(DRIVE_DEVICE) $(DRIVE_OFFSET) $(DRIVE_COUNT) \
-		--schemes "$(DRIVE_SCHEMES)" --results-dir $(DRIVE_RESULTS) $(DRIVE_DIRECT)
+		--schemes "$(DRIVE_SCHEMES)" --results-dir $(DRIVE_RESULTS) \
+		$(if $(DRIVE_OPS),--ops $(DRIVE_OPS)) \
+		$(if $(DRIVE_SEED),--seed $(DRIVE_SEED)) $(DRIVE_DIRECT)
 else
 	@printf 'Build %s.\nSet DRIVE_DEVICE to run it, e.g.:\nmake test-drive-schemes DRIVE_DEVICE=/dev/sda DRIVE_SCHEMES="ecb xts" DRIVE_DIRECT=--direct\n' "$(TEST_DRIVE_BIN)"
 endif
@@ -163,6 +170,9 @@ rq3: $(BENCH_BIN)
 rq4: $(BENCH_BIN)
 	$(BENCH_BIN) --rq4 $(RESULTS_DIR)
 
+random-block: $(BENCH_BIN)
+	$(BENCH_BIN) --random-block $(RESULTS_DIR)
+
 capture:
 	sh scripts/capture_environment.sh $(RESULTS_DIR)
 
@@ -194,6 +204,7 @@ help:
 		'  quick            Run the short benchmark profile.' \
 		'  benchmark        Run the full benchmark profile.' \
 		'  rq1 ... rq4      Run one research-question benchmark.' \
+		'  random-block     Run the repeated random block-in-sector benchmark.' \
 		'  capture          Capture environment metadata only.' \
 		'  results          Capture metadata and run the full benchmark.' \
 		'  run-all          Run scripts/run_all.sh.' \
